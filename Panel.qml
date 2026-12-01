@@ -346,7 +346,7 @@ Panel {
     font.family: button.fontFamily
     font.pixelSize: button.fontSize
     // Digits measured as zeros, so the slot does not twitch as they change.
-    text: button.labelText.replace(/\d/g, "0")
+    text: button.labelText.replace(/[\d-]/g, "0")
   }
 
   BarIconButton {
@@ -358,7 +358,9 @@ Panel {
     // it, not the icon size a bar label has by default. The icon is drawn to
     // the bar's icon size whatever this is.
     fontSize: Style.font.body
-    labelText: widget.running && widget.showCountdown && !vertical ? widget.clockText : ""
+    // Always there, so starting a timer moves nothing in the bar: with no
+    // timer it is a placeholder of the same width.
+    labelText: widget.showCountdown && !vertical ? (widget.running ? widget.clockText : "--:--") : ""
     slotSize: Style.bar.iconSlot + (labelText !== "" ? Math.ceil(clockMetrics.advanceWidth) + Style.space(4) : 0)
     dimmed: widget.paused
     tooltipText: widget.running ? widget.statusText : strings.t("title")

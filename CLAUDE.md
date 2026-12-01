@@ -20,6 +20,8 @@ preview image.
 - An interval is counted when its work runs to the end, never before. A phase
   cut short (stop, skip, another timer started) adds the time spent, rounded
   to the minute, through `recordSpent`, and no interval.
+- The bar slot keeps one width with and without a timer (`--:--` when idle),
+  so starting or ending a timer moves nothing in the bar or the panel.
 - Every day is kept for good: nothing in the code may drop or trim
   `store.days`.
 - The session is `store.queue`, in the order the user added to it. The same
