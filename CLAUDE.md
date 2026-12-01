@@ -18,6 +18,16 @@ preview image.
   same result for the same store, and the notification is sent by whichever
   widget first makes the marker directory in `$XDG_RUNTIME_DIR`.
 - An interval is counted when its work runs to the end, never before.
+- An update must never interrupt a running timer or lose a day. The timer
+  lives in the store file as wall-clock times, so a rebuilt widget carries on
+  from it. Keep it so:
+  - the widget writes nothing until it has read the file (`loaded`);
+  - a new version must read the file an older one wrote: `V1_FILE` in the
+    tests is that file, and its tests must keep passing unchanged. Add fields
+    with a default; never rename or repurpose one;
+  - before `omarchy restart shell` on a machine in use, check `state` and copy
+    the store file aside; after it, check the timer is still running with the
+    same `endsAt`.
 - Timer names come from the user and from a file: every `Text` sets
   `textFormat: Text.PlainText`, and names reach commands only as arguments.
 - The user's own timers are the `custom` widget setting, in minutes.
@@ -31,10 +41,11 @@ preview image.
 
 ```bash
 node --test tests/ && omarchy plugin validate .
-omarchy-shell praxis-dev.productivity-timer start pomodoro
 omarchy-shell praxis-dev.productivity-timer state
-omarchy-shell praxis-dev.productivity-timer stop
 ```
+
+`start` and `stop` replace whatever is running. Run them as a check only when
+`state` says nothing is running; never against a timer the user started.
 
 `omarchy plugin validate` rejects the symlink in `~/.config/omarchy/plugins`;
 run it on this folder.

@@ -28,6 +28,9 @@ Panel {
   property var store: Model.emptyStore()
   property string storeText: ""
   property bool ready: false
+  // True once the store file has been read, or found missing. Until then the
+  // widget holds an empty store that must never be written over the real one.
+  property bool loaded: false
   property real nowMs: Date.now()
   property real lastTick: Date.now()
 
@@ -95,17 +98,20 @@ Panel {
 
   function load(text) {
     var raw = String(text || "")
+    loaded = true
     if (raw === storeText) return
     storeText = raw
     store = Model.parseStore(raw)
     tick()
   }
 
+  // Nothing is changed before the store has been read: a shell restart or a
+  // plugin update must pick the running timer up, not start from nothing.
   function commit(next) {
-    if (next === store) return
+    if (next === store || !loaded) return
     store = next
     storeText = Model.serialise(next)
-    if (ready) storeFile.setText(storeText)
+    storeFile.setText(storeText)
   }
 
   function tick() {
@@ -217,7 +223,9 @@ Panel {
     atomicWrites: true
     printErrors: false
     onLoaded: widget.load(text())
-    onLoadFailed: widget.load("")
+    // A missing file is an empty store. A read that fails later, while the
+    // file is being replaced, keeps what is already known.
+    onLoadFailed: if (!widget.loaded) widget.load("")
     onFileChanged: reload()
   }
 

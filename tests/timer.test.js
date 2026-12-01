@@ -214,3 +214,62 @@ test("clock and duration formatting", () => {
   assert.deepStrictEqual(T.hoursMinutes(1800), { hours: 0, minutes: 30 })
   assert.deepStrictEqual(T.hoursMinutes(2 * 3600 + 5 * 60 + 29), { hours: 2, minutes: 5 })
 })
+
+// ---- a shell restart or a plugin update: the widget is rebuilt and reads the file
+
+// The file exactly as version 1.0.0 wrote it. Later versions must keep reading it.
+const V1_FILE = `{
+  "version": 1,
+  "timer": {
+    "preset": "pomodoro",
+    "name": "",
+    "workSec": 1500,
+    "restSec": 300,
+    "phase": "work",
+    "endsAt": ${NOON + 25 * MIN},
+    "pausedLeft": null,
+    "day": ""
+  },
+  "days": {
+    "${DAY}": {
+      "intervals": 2,
+      "work": 3000,
+      "rest": 600
+    }
+  }
+}
+`
+
+test("a running timer read back from the file carries on where it was", () => {
+  const s = T.parseStore(V1_FILE)
+  assert.strictEqual(s.timer.phase, "work")
+  assert.strictEqual(T.remaining(s.timer, NOON + 10 * MIN), 15 * 60)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 2, work: 3000, rest: 600 })
+})
+
+test("reading and writing the file back changes nothing in it", () => {
+  assert.strictEqual(T.serialise(T.parseStore(V1_FILE)), V1_FILE)
+})
+
+test("a restart is not taken for sleep: the rebuilt widget starts its own clock", () => {
+  const s = T.parseStore(V1_FILE)
+  const now = NOON + 10 * MIN
+  assert.strictEqual(T.pauseAfterSleep(s, now, now + 1000), s)
+})
+
+test("a timer that ended while the shell was down is counted when it comes back", () => {
+  const r = T.advance(T.parseStore(V1_FILE), NOON + 26 * MIN)
+  assert.deepStrictEqual(r.store.days[DAY], { intervals: 3, work: 4500, rest: 600 })
+  assert.strictEqual(r.store.timer.phase, "rest")
+  assert.strictEqual(T.remaining(r.store.timer, NOON + 26 * MIN), 240)
+})
+
+test("a paused timer and a rest in progress survive the file too", () => {
+  let s = T.pause(T.parseStore(V1_FILE), NOON + 5 * MIN)
+  s = T.parseStore(T.serialise(s))
+  assert.strictEqual(T.remaining(s.timer, NOON + 3 * 60 * MIN), 20 * 60)
+  let r = T.advance(T.parseStore(V1_FILE), NOON + 25 * MIN).store
+  r = T.parseStore(T.serialise(r))
+  assert.strictEqual(r.timer.phase, "rest")
+  assert.strictEqual(r.timer.day, DAY)
+})
