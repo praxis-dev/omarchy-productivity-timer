@@ -42,8 +42,8 @@ Panel {
   readonly property string clockText: Model.formatClock(secondsLeft)
   // In the bar: the phase in a word, then the countdown. The word is padded
   // to the longer of the two, so the countdown stays in one place.
-  readonly property string barAct: strings.t("bar.work")
-  readonly property string barRest: strings.t("bar.rest")
+  readonly property string barAct: strings.t("bar.work").toLocaleUpperCase()
+  readonly property string barRest: strings.t("bar.rest").toLocaleUpperCase()
   readonly property string barLongest: barAct.length >= barRest.length ? barAct : barRest
   readonly property string barText: (running ? (resting ? barRest : barAct) : "").padEnd(barLongest.length, " ")
     + " " + (running ? clockText : "--:--")
