@@ -4,6 +4,19 @@ A work and rest timer in the Omarchy bar. Pick an interval, the countdown runs
 beside the icon, a notification tells you when to rest and when the rest is
 over, and the panel keeps a daily count of intervals and productive time.
 
+The built-in intervals come from research, not from taste:
+
+- **Pomodoro, 25 / 5.** Fixed short breaks gave students a better mood and the
+  same work done in less time than breaks they chose themselves.
+- **52 / 17.** The rhythm of the most productive tenth of office workers in
+  DeskTime's time-tracking data.
+- **Ultradian, 90 / 20.** The body's roughly 90-minute rest-activity cycle,
+  and the session length expert performers practise in.
+
+Studies agree that regular breaks help; none shows that one exact number beats
+the others. Details and sources are under [Timers](#timers) and
+[Sources](#sources).
+
 ![The panel under the bar: a running 52 / 17 timer, the list of timers, and the last 7 days](preview.png)
 
 ## Timers
