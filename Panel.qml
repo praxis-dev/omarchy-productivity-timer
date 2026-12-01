@@ -281,6 +281,10 @@ Panel {
     anchors.fill: parent
     bar: widget.bar
     text: widget.resting ? widget.iconRest : widget.iconTimer
+    // The countdown is text to read, so it takes the size of the clock beside
+    // it, not the icon size a bar label has by default. The icon is drawn to
+    // the bar's icon size whatever this is.
+    fontSize: Style.font.body
     labelText: widget.running && widget.showCountdown && !vertical ? widget.clockText : ""
     slotSize: Style.bar.iconSlot + (labelText !== "" ? Math.ceil(clockMetrics.advanceWidth) + Style.space(4) : 0)
     dimmed: widget.paused
