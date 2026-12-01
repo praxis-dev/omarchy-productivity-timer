@@ -17,12 +17,18 @@
 // no interval.
 // Every function returns a new store and leaves the one it was given alone.
 
-// Minutes. Sources are in the README.
+// Minutes, and the one article that best supports the method (the panel opens
+// it). The rest of the sources are in the README.
 var PRESETS = [
-  { id: "pomodoro", work: 25, rest: 5 },
-  { id: "desktime", work: 52, rest: 17 },
-  { id: "ultradian", work: 90, rest: 20 }
+  { id: "pomodoro", work: 25, rest: 5, source: "https://doi.org/10.1111/bjep.12593" },
+  { id: "desktime", work: 52, rest: 17, source: "https://desktime.com/blog/17-52-ratio-most-productive-people" },
+  { id: "ultradian", work: 90, rest: 20, source: "https://doi.org/10.1093/sleep/5.4.311" }
 ]
+
+function sourceOf(preset) {
+  for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === preset) return PRESETS[i].source
+  return ""
+}
 
 var MAX_CUSTOM = 20
 var MAX_NAME = 40
@@ -418,6 +424,7 @@ function hoursMinutes(seconds) {
 if (typeof module !== "undefined") {
   module.exports = {
     PRESETS: PRESETS,
+    sourceOf: sourceOf,
     MAX_CUSTOM: MAX_CUSTOM,
     MAX_NAME: MAX_NAME,
     MAX_WORK: MAX_WORK,

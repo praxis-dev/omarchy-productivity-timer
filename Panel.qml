@@ -75,6 +75,7 @@ Panel {
   readonly property string iconMinus: "\u{f0374}"
   readonly property string iconNext: "\u{f04ad}"
   readonly property string iconRemove: "\u{f0156}"
+  readonly property string iconInfo: "\u{f02fd}"
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -96,6 +97,25 @@ Panel {
     return row.rest > 0
       ? strings.t("spec").arg(Commons.I18n.formatNumber(row.work)).arg(Commons.I18n.formatNumber(row.rest))
       : strings.t("spec.noRest").arg(Commons.I18n.formatNumber(row.work))
+  }
+
+  // The widest spec in the list: every row gives it the same column, so the
+  // minutes start at one place in all of them.
+  readonly property string longestSpec: {
+    var longest = ""
+    for (var i = 0; i < rows.length; i++) {
+      var spec = rowSpec(rows[i])
+      if (spec.length > longest.length) longest = spec
+    }
+    return longest
+  }
+
+  function openSource(index) {
+    if (index < 0 || index >= rows.length) return
+    var url = Model.sourceOf(rows[index].preset)
+    if (url === "") return
+    Commons.Util.execArgv(["xdg-open", url])
+    widget.close()
   }
 
   readonly property string timerName: running ? rowName(timer) : ""
@@ -365,6 +385,13 @@ Panel {
     text: button.labelText.replace(/\d/g, "0")
   }
 
+  TextMetrics {
+    id: specMetrics
+    font.family: widget.fontFamily
+    font.pixelSize: Style.font.bodySmall
+    text: widget.longestSpec
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
@@ -549,7 +576,7 @@ Panel {
                 && (modelData.preset !== "" || widget.timer.name === modelData.name)
 
               width: parent.width
-              implicitHeight: labels.implicitHeight + Style.space(12)
+              implicitHeight: Math.max(labels.implicitHeight, stepper.implicitHeight) + Style.space(8)
               height: implicitHeight
               foreground: widget.foreground
               hasCursor: keys.cursor === index
@@ -612,70 +639,75 @@ Panel {
                 }
               }
 
-              Column {
+              Item {
                 id: labels
                 anchors.left: parent.left
                 anchors.leftMargin: Style.spacing.rowPaddingX
-                anchors.right: remove.visible ? remove.left : stepper.left
-                anchors.rightMargin: Style.space(10)
+                anchors.right: aside.left
+                anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Style.space(2)
-
-                Item {
-                  width: parent.width
-                  implicitHeight: Math.max(nameText.implicitHeight, specText.implicitHeight)
-                  height: implicitHeight
-
-                  Text {
-                    id: nameText
-                    textFormat: Text.PlainText
-                    anchors.left: parent.left
-                    anchors.right: specText.left
-                    anchors.rightMargin: Style.space(8)
-                    text: widget.rowName(timerRow.modelData)
-                    color: widget.foreground
-                    font.family: widget.fontFamily
-                    font.pixelSize: Style.font.body
-                    font.bold: true
-                    elide: Text.ElideRight
-                  }
-
-                  Text {
-                    id: specText
-                    textFormat: Text.PlainText
-                    anchors.right: parent.right
-                    anchors.baseline: nameText.baseline
-                    text: widget.rowSpec(timerRow.modelData)
-                    color: widget.foreground
-                    font.family: widget.fontFamily
-                    font.pixelSize: Style.font.bodySmall
-                  }
-                }
+                implicitHeight: Math.max(nameText.implicitHeight, specText.implicitHeight)
+                height: implicitHeight
 
                 Text {
+                  id: nameText
                   textFormat: Text.PlainText
-                  width: parent.width
-                  text: timerRow.own ? strings.t("basis.custom") : strings.t("basis." + timerRow.modelData.preset)
-                  color: widget.dim
+                  anchors.left: parent.left
+                  anchors.right: specText.left
+                  anchors.rightMargin: Style.space(8)
+                  text: widget.rowName(timerRow.modelData)
+                  color: widget.foreground
                   font.family: widget.fontFamily
-                  font.pixelSize: Style.font.caption
+                  font.pixelSize: Style.font.body
+                  font.bold: true
                   elide: Text.ElideRight
+                }
+
+                // One column for every row, text from its left edge.
+                Text {
+                  id: specText
+                  textFormat: Text.PlainText
+                  anchors.right: parent.right
+                  anchors.baseline: nameText.baseline
+                  width: Math.ceil(specMetrics.advanceWidth)
+                  text: widget.rowSpec(timerRow.modelData)
+                  color: widget.foreground
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.bodySmall
                 }
               }
 
-              PanelActionButton {
-                id: remove
-                visible: timerRow.own
+              // One place left of the count: the research behind a built-in
+              // timer, or the cross that removes one of the user's own.
+              Item {
+                id: aside
                 anchors.right: stepper.left
                 anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
-                iconText: widget.iconRemove
-                tooltipText: strings.t("action.remove")
-                foreground: widget.foreground
-                hoverColor: widget.bar ? widget.bar.urgent : Commons.Color.urgent
-                fontFamily: widget.fontFamily
-                onHovered: function(isHovered) { if (isHovered) keys.cursor = timerRow.index }
-                onClicked: widget.removeCustom(timerRow.modelData.customIndex)
+                width: remove.width
+                height: remove.height
+
+                PanelActionButton {
+                  visible: !timerRow.own
+                  iconText: widget.iconInfo
+                  tooltipText: strings.t("action.research")
+                  foreground: widget.foreground
+                  fontFamily: widget.fontFamily
+                  onHovered: function(isHovered) { if (isHovered) keys.cursor = timerRow.index }
+                  onClicked: widget.openSource(timerRow.index)
+                }
+
+                PanelActionButton {
+                  id: remove
+                  visible: timerRow.own
+                  iconText: widget.iconRemove
+                  tooltipText: strings.t("action.remove")
+                  foreground: widget.foreground
+                  hoverColor: widget.bar ? widget.bar.urgent : Commons.Color.urgent
+                  fontFamily: widget.fontFamily
+                  onHovered: function(isHovered) { if (isHovered) keys.cursor = timerRow.index }
+                  onClicked: widget.removeCustom(timerRow.modelData.customIndex)
+                }
               }
             }
           }

@@ -34,6 +34,10 @@ micro-breaks). No study shows that one of these exact numbers beats the
 others, so pick the one you keep to. You can add up to 20 timers of your own
 in the panel: a name, minutes of act, minutes of rest (0 for none).
 
+The **i** beside a built-in timer opens the one article that best supports the
+method: Biwer et al. for Pomodoro, DeskTime's analysis for 52 / 17, Kleitman
+for Ultradian.
+
 ## Sessions
 
 Each timer has a count on its right. Plus adds one of that timer to the end of

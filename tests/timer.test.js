@@ -414,3 +414,9 @@ test("every day is kept, however many there are", () => {
   s = T.parseStore(T.serialise(s))
   assert.strictEqual(Object.keys(s.days).length, 3001)
 })
+
+test("every built-in timer has an article to open, and nothing else does", () => {
+  for (const p of T.PRESETS) assert.match(T.sourceOf(p.id), /^https:\/\/[^\s]+$/)
+  assert.strictEqual(T.sourceOf(""), "")
+  assert.strictEqual(T.sourceOf("nope"), "")
+})
