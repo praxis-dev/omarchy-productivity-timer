@@ -18,7 +18,7 @@ Studies agree that regular breaks help; none shows that one exact number beats
 the others. Details and sources are under [Timers](#timers) and
 [Sources](#sources).
 
-![The panel under the bar: a running Pomodoro, the timers with a count beside each, the rest of the session, and the last 7 days](preview.png)
+![The panel under the bar: a running Pomodoro, the timers with a count beside each, the rest of the session, and the last 7 days with today's intervals listed](preview.png)
 
 ## Timers
 
@@ -61,7 +61,9 @@ planned it starts that one timer at once, otherwise it adds one to the session.
   timer, counts for the time you actually spent, rounded to the minute. It
   adds to the day's productive time and not to its intervals. Paused time is
   never counted.
-- The panel shows today and the six days before. Every day is kept, with no
+- The panel shows today and the six days before. Click a day to list its
+  intervals: when each ran, and the act and rest counted for it. One you cut
+  short is dimmed. Every day is kept, with no
   limit, in `~/.local/state/omarchy-productivity-timer/state.json`; nothing
   leaves your machine.
 - If the machine sleeps during act, the timer is paused at the moment it
@@ -105,6 +107,7 @@ omarchy-shell praxis-dev.productivity-timer pause
 omarchy-shell praxis-dev.productivity-timer resume
 omarchy-shell praxis-dev.productivity-timer stop             # end the session
 omarchy-shell praxis-dev.productivity-timer state            # as JSON
+omarchy-shell praxis-dev.productivity-timer day 2026-12-01   # list that day's intervals in the panel
 omarchy-shell praxis-dev.productivity-timer toggle           # the panel
 ```
 

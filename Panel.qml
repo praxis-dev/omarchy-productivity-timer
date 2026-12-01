@@ -76,6 +76,11 @@ Panel {
   readonly property string iconNext: "\u{f04ad}"
   readonly property string iconRemove: "\u{f0156}"
   readonly property string iconInfo: "\u{f02fd}"
+  readonly property string iconOpen: "\u{f0140}"
+  readonly property string iconClosed: "\u{f0142}"
+
+  // The day whose intervals are listed under it; "" for none.
+  property string openDay: ""
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -145,6 +150,17 @@ Panel {
     if (paused) return durationText(seconds)
     var end = new Date(nowMs + seconds * 1000).toLocaleTimeString(formatLocale, hour24 ? "HH:mm" : "h:mm AP")
     return strings.t("plan.total").arg(durationText(seconds)).arg(end)
+  }
+
+  // "52 min act · 2 min rest" for a line of the log, from its seconds.
+  function entrySpec(entry) {
+    return rowSpec({ work: Math.round(entry.work / 60), rest: Math.round(entry.rest / 60) })
+  }
+
+  function entryTimes(entry) {
+    var format = hour24 ? "HH:mm" : "h:mm AP"
+    return new Date(entry.at).toLocaleTimeString(formatLocale, format) + "\u2013"
+      + new Date(entry.end).toLocaleTimeString(formatLocale, format)
   }
 
   function durationText(seconds) {
@@ -339,6 +355,8 @@ Panel {
     function pause(): string { widget.pause(); return widget.paused ? "paused" : "not running" }
     function resume(): string { widget.resume(); return widget.running ? "running" : "not running" }
     function stop(): string { widget.stop(); return "stopped" }
+    // Lists the intervals of a day (2026-12-01) in the panel; any other word closes the list.
+    function day(key: string): void { widget.openDay = key }
     // The session: add or take out an interval, begin the planned ones, go to the next.
     function add(name: string): string {
       var index = widget.namedRow(name)
@@ -877,51 +895,190 @@ Panel {
           Repeater {
             model: widget.days
 
-            Item {
+            Column {
               id: dayRow
               required property var modelData
               required property int index
               readonly property bool today: index === 0
               readonly property bool empty: modelData.intervals === 0
+              readonly property bool hasTime: modelData.total > 0
+              readonly property bool expanded: hasTime && widget.openDay === modelData.key
 
               width: parent.width
-              implicitHeight: dayName.implicitHeight
-              height: implicitHeight
-              opacity: empty && !today ? 0.55 : 1.0
+              spacing: Style.space(4)
 
-              Text {
-                id: dayName
-                textFormat: Text.PlainText
-                anchors.left: parent.left
-                text: dayRow.today ? strings.t("days.today")
-                  : new Date(dayRow.modelData.ms).toLocaleDateString(widget.formatLocale, "ddd d MMM")
-                color: widget.foreground
-                font.family: widget.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: dayRow.today
+              Item {
+                width: parent.width
+                implicitHeight: dayName.implicitHeight
+                height: implicitHeight
+                opacity: dayRow.empty && !dayRow.today ? 0.55 : 1.0
+
+                Rectangle {
+                  anchors.fill: parent
+                  anchors.margins: -Style.space(2)
+                  visible: dayMouse.containsMouse && dayRow.hasTime
+                  color: widget.foreground
+                  opacity: 0.08
+                }
+
+                MouseArea {
+                  id: dayMouse
+                  anchors.fill: parent
+                  enabled: dayRow.hasTime
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: widget.openDay = dayRow.expanded ? "" : dayRow.modelData.key
+                }
+
+                Text {
+                  id: dayName
+                  textFormat: Text.PlainText
+                  anchors.left: parent.left
+                  text: dayRow.today ? strings.t("days.today")
+                    : new Date(dayRow.modelData.ms).toLocaleDateString(widget.formatLocale, "ddd d MMM")
+                  color: widget.foreground
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.bold: dayRow.today
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  visible: dayRow.hasTime
+                  anchors.left: dayName.right
+                  anchors.leftMargin: Style.space(6)
+                  anchors.verticalCenter: dayName.verticalCenter
+                  text: dayRow.expanded ? widget.iconOpen : widget.iconClosed
+                  color: widget.dim
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  anchors.right: dayTime.left
+                  anchors.rightMargin: Style.space(12)
+                  text: strings.tn("intervals", dayRow.modelData.intervals).arg(Commons.I18n.formatNumber(dayRow.modelData.intervals))
+                  color: widget.dim
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+
+                Text {
+                  id: dayTime
+                  textFormat: Text.PlainText
+                  anchors.right: parent.right
+                  width: Style.space(96)
+                  horizontalAlignment: Text.AlignRight
+                  text: widget.durationText(dayRow.modelData.total)
+                  color: widget.foreground
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.bold: dayRow.today
+                }
               }
 
-              Text {
-                textFormat: Text.PlainText
-                anchors.right: dayTime.left
-                anchors.rightMargin: Style.space(12)
-                text: strings.tn("intervals", dayRow.modelData.intervals).arg(Commons.I18n.formatNumber(dayRow.modelData.intervals))
-                color: widget.dim
-                font.family: widget.fontFamily
-                font.pixelSize: Style.font.body
-              }
+              // The intervals of the day: when each ran and what was counted.
+              // A long day scrolls inside its own height.
+              Flickable {
+                id: entries
+                visible: dayRow.expanded
+                width: parent.width
+                height: Math.min(contentHeight, Style.space(110))
+                contentHeight: entryColumn.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
 
-              Text {
-                id: dayTime
-                textFormat: Text.PlainText
-                anchors.right: parent.right
-                width: Style.space(96)
-                horizontalAlignment: Text.AlignRight
-                text: widget.durationText(dayRow.modelData.total)
-                color: widget.foreground
-                font.family: widget.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: dayRow.today
+                Column {
+                  id: entryColumn
+                  width: parent.width - Style.space(8)
+                  spacing: Style.space(3)
+
+                  Repeater {
+                    model: dayRow.expanded ? dayRow.modelData.log : []
+
+                    Item {
+                      id: entryRow
+                      required property var modelData
+                      width: parent.width
+                      implicitHeight: entryTime.implicitHeight
+                      height: implicitHeight
+                      // One cut short is dimmer: its minutes count, the interval does not.
+                      opacity: modelData.done ? 1.0 : 0.6
+
+                      Text {
+                        id: entryTime
+                        textFormat: Text.PlainText
+                        anchors.left: parent.left
+                        anchors.leftMargin: Style.space(12)
+                        text: widget.entryTimes(entryRow.modelData)
+                        color: widget.dim
+                        font.family: widget.fontFamily
+                        font.pixelSize: Style.font.bodySmall
+                      }
+
+                      Text {
+                        textFormat: Text.PlainText
+                        anchors.left: entryTime.right
+                        anchors.leftMargin: Style.space(12)
+                        anchors.right: entrySpecText.left
+                        anchors.rightMargin: Style.space(8)
+                        text: widget.rowName(entryRow.modelData)
+                        color: widget.foreground
+                        font.family: widget.fontFamily
+                        font.pixelSize: Style.font.bodySmall
+                        elide: Text.ElideRight
+                      }
+
+                      Text {
+                        id: entrySpecText
+                        textFormat: Text.PlainText
+                        anchors.right: parent.right
+                        text: widget.entrySpec(entryRow.modelData)
+                        color: widget.foreground
+                        font.family: widget.fontFamily
+                        font.pixelSize: Style.font.bodySmall
+                      }
+                    }
+                  }
+
+                  Item {
+                    visible: dayRow.modelData.unlisted >= 30
+                    width: parent.width
+                    implicitHeight: unlistedText.implicitHeight
+                    height: implicitHeight
+
+                    Text {
+                      id: unlistedText
+                      textFormat: Text.PlainText
+                      anchors.left: parent.left
+                      anchors.leftMargin: Style.space(12)
+                      text: strings.t("days.unlisted")
+                      color: widget.dim
+                      font.family: widget.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                    }
+
+                    Text {
+                      textFormat: Text.PlainText
+                      anchors.right: parent.right
+                      text: widget.durationText(dayRow.modelData.unlisted)
+                      color: widget.dim
+                      font.family: widget.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                    }
+                  }
+                }
+
+                Rectangle {
+                  visible: entries.contentHeight > entries.height
+                  anchors.right: parent.right
+                  width: 2
+                  y: entries.contentY + entries.height * entries.contentY / entries.contentHeight
+                  height: entries.height * entries.height / entries.contentHeight
+                  color: widget.foreground
+                  opacity: 0.35
+                }
               }
             }
           }

@@ -39,7 +39,7 @@ var MAX_QUEUE = 50
 var SLEEP_GAP_MS = 60000
 
 function emptyStore() {
-  return { version: 1, timer: null, queue: [], days: {} }
+  return { version: 1, timer: null, queue: [], days: {}, log: {} }
 }
 
 function wholeNumber(value, min, max) {
@@ -148,8 +148,49 @@ function parseTimer(value) {
     phase: value.phase,
     endsAt: endsAt,
     pausedLeft: pausedLeft,
-    day: validDayKey(String(value.day || "")) ? String(value.day) : ""
+    day: validDayKey(String(value.day || "")) ? String(value.day) : "",
+    // When this interval began; it names the interval's line in the log.
+    // 0 in a file written before the log existed.
+    startedAt: isFinite(Number(value.startedAt)) && Number(value.startedAt) > 0 ? Number(value.startedAt) : 0
   }
+}
+
+// One line of the log: an interval as it was accounted. `at` and `end` are
+// when it began and when time was last added to it; `work` and `rest` are the
+// seconds counted; `done` says whether it counted as an interval.
+function parseEntry(value) {
+  if (!value || typeof value !== "object") return null
+  var at = Number(value.at)
+  var end = Number(value.end)
+  var work = wholeNumber(value.work, 0, 86400)
+  var rest = wholeNumber(value.rest, 0, 86400)
+  if (!isFinite(at) || at <= 0 || work === null || rest === null) return null
+  var preset = ""
+  for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value.preset) preset = PRESETS[i].id
+  return {
+    at: at,
+    end: isFinite(end) && end >= at ? end : at,
+    preset: preset,
+    name: preset === "" ? cleanName(value.name) : "",
+    work: work,
+    rest: rest,
+    done: value.done === true
+  }
+}
+
+function parseLog(value) {
+  var log = {}
+  if (!value || typeof value !== "object") return log
+  Object.keys(value).filter(validDayKey).sort().forEach(function(key) {
+    if (!Array.isArray(value[key])) return
+    var list = []
+    for (var i = 0; i < value[key].length; i++) {
+      var entry = parseEntry(value[key][i])
+      if (entry) list.push(entry)
+    }
+    if (list.length > 0) log[key] = list
+  })
+  return log
 }
 
 function parseStore(text) {
@@ -169,15 +210,23 @@ function parseStore(text) {
     if (intervals === null || work === null || rest === null) return
     store.days[key] = { intervals: intervals, work: work, rest: rest }
   })
+  store.log = parseLog(raw.log)
   return store
 }
 
 // An empty queue is not written, so a store without a session is the file
 // the first version wrote.
+// The same goes for the log and for a timer without a start time.
 function serialise(store) {
-  var out = { version: store.version, timer: store.timer }
+  var timer = store.timer
+  if (timer && !(timer.startedAt > 0)) {
+    timer = {}
+    for (var field in store.timer) if (field !== "startedAt") timer[field] = store.timer[field]
+  }
+  var out = { version: store.version, timer: timer }
   if (store.queue && store.queue.length > 0) out.queue = store.queue
   out.days = store.days
+  if (store.log && Object.keys(store.log).length > 0) out.log = store.log
   return JSON.stringify(out, null, 2) + "\n"
 }
 
@@ -185,13 +234,32 @@ function copy(store) {
   return parseStore(JSON.stringify(store))
 }
 
-function addToDay(store, key, intervals, work, rest) {
+// Adds to the day's totals and to the line of this interval in the day's log.
+// `at` is the moment the added time ran up to.
+function addToDay(store, key, timer, at, intervals, work, rest) {
   var day = store.days[key] || { intervals: 0, work: 0, rest: 0 }
   store.days[key] = {
     intervals: day.intervals + intervals,
     work: day.work + work,
     rest: day.rest + rest
   }
+  var list = store.log[key] || (store.log[key] = [])
+  var entry = null
+  for (var i = list.length - 1; i >= 0 && timer.startedAt > 0; i--) {
+    if (list[i].at === timer.startedAt) { entry = list[i]; break }
+  }
+  if (!entry) {
+    // A timer from before the log has no start time: take the time just
+    // added as its beginning, and keep it for the rest of the interval.
+    if (!(timer.startedAt > 0)) timer.startedAt = at - (work + rest) * 1000
+    entry = { at: timer.startedAt, end: timer.startedAt, preset: timer.preset,
+      name: timer.preset === "" ? timer.name : "", work: 0, rest: 0, done: false }
+    list.push(entry)
+  }
+  entry.work += work
+  entry.rest += rest
+  if (intervals > 0) entry.done = true
+  if (at > entry.end) entry.end = at
 }
 
 // ---- the timer
@@ -205,7 +273,8 @@ function timerFor(spec, now) {
     phase: "work",
     endsAt: now + spec.work * 60000,
     pausedLeft: null,
-    day: ""
+    day: "",
+    startedAt: now
   })
 }
 
@@ -220,10 +289,10 @@ function recordSpent(store, now) {
   if (!timer) return
   if (timer.phase === "work") {
     var worked = wholeMinutes(timer.workSec - remaining(timer, now))
-    if (worked > 0) addToDay(store, dayKey(now), 0, worked, 0)
+    if (worked > 0) addToDay(store, dayKey(now), timer, now, 0, worked, 0)
   } else {
     var rested = wholeMinutes(timer.restSec - remaining(timer, now))
-    if (rested > 0) addToDay(store, timer.day || dayKey(now), 0, 0, rested)
+    if (rested > 0) addToDay(store, timer.day || dayKey(now), timer, now, 0, 0, rested)
   }
 }
 
@@ -347,7 +416,7 @@ function advance(store, now, repeat) {
     var endedAt = timer.endsAt
     if (timer.phase === "work") {
       timer.day = dayKey(endedAt)
-      addToDay(next, timer.day, 1, timer.workSec, 0)
+      addToDay(next, timer.day, timer, endedAt, 1, timer.workSec, 0)
       if (timer.restSec > 0) {
         timer.phase = "rest"
         timer.endsAt = endedAt + timer.restSec * 1000
@@ -355,7 +424,7 @@ function advance(store, now, repeat) {
         continue
       }
     } else {
-      addToDay(next, timer.day || dayKey(endedAt), 0, 0, timer.restSec)
+      addToDay(next, timer.day || dayKey(endedAt), timer, endedAt, 0, 0, timer.restSec)
     }
     var done = timer.phase === "work" ? "workDone" : "restDone"
     // The next interval starts now, not when the last one ended: time the
@@ -369,6 +438,7 @@ function advance(store, now, repeat) {
       timer.phase = "work"
       timer.endsAt = now + timer.workSec * 1000
       timer.day = ""
+      timer.startedAt = now
     } else {
       events.push(event(done, endedAt, timer, false, null))
       next.timer = null
@@ -397,6 +467,7 @@ function pauseAfterSleep(store, lastTick, now) {
 // ---- reading
 
 // Today and the days before it, newest first, days without intervals included.
+// Each has its log: the intervals of that day in the order they began.
 function recentDays(store, now, count) {
   var today = new Date(now)
   var rows = []
@@ -404,7 +475,12 @@ function recentDays(store, now, count) {
     var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i, 12)
     var key = dayKey(d.getTime())
     var day = store.days[key] || { intervals: 0, work: 0, rest: 0 }
-    rows.push({ key: key, ms: d.getTime(), intervals: day.intervals, work: day.work, rest: day.rest, total: day.work + day.rest })
+    var log = store.log[key] || []
+    var listed = 0
+    for (var j = 0; j < log.length; j++) listed += log[j].work + log[j].rest
+    // `unlisted` is the time counted before the log was kept.
+    rows.push({ key: key, ms: d.getTime(), intervals: day.intervals, work: day.work, rest: day.rest,
+      total: day.work + day.rest, log: log, unlisted: Math.max(0, day.work + day.rest - listed) })
   }
   return rows
 }

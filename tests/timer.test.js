@@ -420,3 +420,47 @@ test("every built-in timer has an article to open, and nothing else does", () =>
   assert.strictEqual(T.sourceOf(""), "")
   assert.strictEqual(T.sourceOf("nope"), "")
 })
+
+test("the log has one line per interval: when it ran and what was counted", () => {
+  let s = T.start(T.emptyStore(), { preset: "desktime", work: 52, rest: 17 }, NOON)
+  s = T.advance(s, NOON + 52 * MIN).store
+  s = T.skip(s, NOON + 54 * MIN)
+  s = T.start(s, { name: "Deep work", work: 45, rest: 15 }, NOON + 60 * MIN)
+  s = T.stop(s, NOON + 70 * MIN)
+  assert.deepStrictEqual(s.log[DAY], [
+    { at: NOON, end: NOON + 54 * MIN, preset: "desktime", name: "", work: 52 * 60, rest: 120, done: true },
+    { at: NOON + 60 * MIN, end: NOON + 70 * MIN, preset: "", name: "Deep work", work: 600, rest: 0, done: false }
+  ])
+  assert.deepStrictEqual(T.parseStore(T.serialise(s)), s)
+  const day = T.recentDays(s, NOON, 1)[0]
+  assert.strictEqual(day.log.length, 2)
+  assert.strictEqual(day.unlisted, 0)
+})
+
+test("an interval that repeats gets a new line each time", () => {
+  let s = T.start(T.emptyStore(), { preset: "pomodoro", work: 25, rest: 0 }, NOON)
+  s = T.advance(s, NOON + 25 * MIN, true).store
+  s = T.advance(s, NOON + 50 * MIN, true).store
+  assert.deepStrictEqual(s.log[DAY].map(e => [e.at, e.work, e.done]),
+    [[NOON, 1500, true], [NOON + 25 * MIN, 1500, true]])
+})
+
+test("time counted before the log existed stays in the day, shown as unlisted", () => {
+  const r = T.advance(T.parseStore(V1_FILE), NOON + 25 * MIN)
+  const end = T.advance(r.store, NOON + 30 * MIN).store
+  assert.deepStrictEqual(end.log[DAY], [
+    { at: NOON, end: NOON + 30 * MIN, preset: "pomodoro", name: "", work: 1500, rest: 300, done: true }
+  ])
+  const day = T.recentDays(end, NOON, 1)[0]
+  assert.strictEqual(day.total, 3000 + 600 + 1800)
+  assert.strictEqual(day.unlisted, 3600)
+})
+
+test("a broken log in the file is dropped without touching the days", () => {
+  const s = T.parseStore(JSON.stringify({ version: 1, timer: null,
+    days: { [DAY]: { intervals: 1, work: 1500, rest: 0 } },
+    log: { [DAY]: [{ at: "x" }, null, { at: NOON, work: 1500, rest: 0, done: true, preset: "pomodoro" }], nope: [1] } }))
+  assert.deepStrictEqual(s.days[DAY], { intervals: 1, work: 1500, rest: 0 })
+  assert.deepStrictEqual(s.log, { [DAY]: [
+    { at: NOON, end: NOON, preset: "pomodoro", name: "", work: 1500, rest: 0, done: true }] })
+})
