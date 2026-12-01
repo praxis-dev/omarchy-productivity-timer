@@ -561,7 +561,9 @@ Panel {
 
         Column {
           width: parent.width
-          spacing: Style.space(7)
+          // One pixel for the rule; the rows fill everything else, so the
+          // highlight reaches from rule to rule.
+          spacing: 1
 
           Repeater {
             model: widget.rows
@@ -576,7 +578,7 @@ Panel {
                 && (modelData.preset !== "" || widget.timer.name === modelData.name)
 
               width: parent.width
-              implicitHeight: Math.max(labels.implicitHeight, stepper.implicitHeight) + Style.space(8)
+              implicitHeight: Math.max(labels.implicitHeight, stepper.implicitHeight) + Style.space(14)
               height: implicitHeight
               foreground: widget.foreground
               hasCursor: keys.cursor === index
@@ -585,7 +587,7 @@ Panel {
               // A rule between this timer and the one above, in the gap.
               PanelSeparator {
                 visible: timerRow.index > 0
-                y: -Math.round(Style.space(7) / 2) - 1
+                y: -1
                 foreground: widget.foreground
               }
 
