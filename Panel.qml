@@ -516,7 +516,7 @@ Panel {
 
         Column {
           width: parent.width
-          spacing: Style.space(2)
+          spacing: Style.space(7)
 
           Repeater {
             model: widget.rows
@@ -536,6 +536,13 @@ Panel {
               foreground: widget.foreground
               hasCursor: keys.cursor === index
               current: isRunning
+
+              // A rule between this timer and the one above, in the gap.
+              PanelSeparator {
+                visible: timerRow.index > 0
+                y: -Math.round(Style.space(7) / 2) - 1
+                foreground: widget.foreground
+              }
 
               MouseArea {
                 anchors.fill: parent
