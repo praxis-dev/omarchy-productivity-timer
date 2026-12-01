@@ -1,0 +1,671 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+import "Timer.js" as Model
+
+// The bar icon of the productivity timer, with the countdown beside it while
+// a timer runs, and the panel that starts timers and shows the days.
+//
+// The bar draws one of these per monitor. They share one store file and each
+// follows it, so every bar shows the same countdown; whichever instance sees a
+// phase end first writes the result, and the others read it back.
+Panel {
+  id: widget
+  moduleName: "praxis-dev.productivity-timer"
+  ipcTarget: "praxis-dev.productivity-timer"
+  manageIpc: false
+
+  // ---- settings
+  readonly property bool showCountdown: widget.setting("showCountdown", true) !== false
+  readonly property bool repeat: widget.setting("repeat", false) === true
+  readonly property bool notify: widget.setting("notify", true) !== false
+  readonly property var custom: Model.parseCustom(widget.setting("custom", []))
+
+  // ---- the store and the clock
+  property var store: Model.emptyStore()
+  property string storeText: ""
+  property bool ready: false
+  property real nowMs: Date.now()
+  property real lastTick: Date.now()
+
+  readonly property var timer: store.timer
+  readonly property bool running: timer !== null
+  readonly property bool paused: running && timer.pausedLeft !== null
+  readonly property bool resting: running && timer.phase === "rest"
+  readonly property int secondsLeft: running ? Model.remaining(timer, nowMs) : 0
+  readonly property string clockText: Model.formatClock(secondsLeft)
+  readonly property var days: Model.recentDays(store, nowMs, 7)
+
+  readonly property string home: Quickshell.env("HOME") || ""
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy-productivity-timer"
+  readonly property string runDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/omarchy-productivity-timer"
+
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color dim: Qt.darker(foreground, 1.4)
+  readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property var formatLocale: Qt.locale(Commons.I18n.formatLocale)
+
+  readonly property string iconTimer: "\u{f051b}"
+  readonly property string iconRest: "\u{f0176}"
+  readonly property string iconPause: "\u{f03e4}"
+  readonly property string iconPlay: "\u{f040a}"
+  readonly property string iconStop: "\u{f04db}"
+  readonly property string iconPlus: "\u{f0415}"
+  readonly property string iconRemove: "\u{f0156}"
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  // The presets, then the user's own timers.
+  readonly property var rows: {
+    var list = Model.PRESETS.map(function(p) {
+      return { preset: p.id, name: "", work: p.work, rest: p.rest, customIndex: -1 }
+    })
+    for (var i = 0; i < custom.length; i++)
+      list.push({ preset: "", name: custom[i].name, work: custom[i].work, rest: custom[i].rest, customIndex: i })
+    return list
+  }
+
+  function rowName(row) {
+    return row && row.preset ? strings.t("preset." + row.preset) : String(row ? row.name : "")
+  }
+
+  function rowSpec(row) {
+    return row.rest > 0
+      ? strings.t("spec").arg(Commons.I18n.formatNumber(row.work)).arg(Commons.I18n.formatNumber(row.rest))
+      : strings.t("spec.noRest").arg(Commons.I18n.formatNumber(row.work))
+  }
+
+  readonly property string timerName: running ? rowName(timer) : ""
+  readonly property string statusText: !running ? strings.t("status.idle")
+    : paused ? strings.t("status.paused").arg(timerName)
+    : resting ? strings.t("status.rest").arg(timerName)
+    : strings.t("status.work").arg(timerName)
+
+  function durationText(seconds) {
+    var parts = Model.hoursMinutes(seconds)
+    return parts.hours > 0
+      ? strings.t("duration.hm").arg(Commons.I18n.formatNumber(parts.hours)).arg(Commons.I18n.formatNumber(parts.minutes))
+      : strings.t("duration.m").arg(Commons.I18n.formatNumber(parts.minutes))
+  }
+
+  // ---- changing the store
+
+  function load(text) {
+    var raw = String(text || "")
+    if (raw === storeText) return
+    storeText = raw
+    store = Model.parseStore(raw)
+    tick()
+  }
+
+  function commit(next) {
+    if (next === store) return
+    store = next
+    storeText = Model.serialise(next)
+    if (ready) storeFile.setText(storeText)
+  }
+
+  function tick() {
+    var now = Date.now()
+    var slept = Model.pauseAfterSleep(store, lastTick, now)
+    lastTick = now
+    if (slept !== store) {
+      commit(slept)
+    } else {
+      var result = Model.advance(store, now, repeat)
+      commit(result.store)
+      for (var i = 0; i < result.events.length; i++) announce(result.events[i])
+    }
+    nowMs = now
+  }
+
+  function startRow(index) {
+    if (index < 0 || index >= rows.length) return false
+    var row = rows[index]
+    lastTick = Date.now()
+    commit(Model.start(store, row, lastTick))
+    nowMs = lastTick
+    return true
+  }
+
+  function startNamed(name) {
+    var wanted = String(name || "").trim().toLowerCase()
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].preset === wanted || (rows[i].preset === "" && rows[i].name.toLowerCase() === wanted)) return startRow(i)
+    }
+    return false
+  }
+
+  function pause() { commit(Model.pause(store, Date.now())); nowMs = Date.now() }
+  function resume() { lastTick = Date.now(); commit(Model.resume(store, lastTick)); nowMs = lastTick }
+  function togglePause() { if (paused) resume(); else pause() }
+  function stop() { commit(Model.stop(store, Date.now())); nowMs = Date.now() }
+
+  function addCustom(name, work, rest) {
+    var next = Model.addCustom(custom, name, work, rest)
+    if (next === null) return false
+    persistSettings({ custom: next })
+    return true
+  }
+
+  function removeCustom(index) {
+    var next = Model.removeCustom(custom, index)
+    persistSettings({ custom: next.length > 0 ? next : undefined })
+  }
+
+  // Written straight back to this widget's shell.json entry, like the clock's.
+  // An undefined value removes its key.
+  function persistSettings(values) {
+    var entry = { id: widget.moduleName }
+    for (var existing in widget.settings) if (existing !== "id") entry[existing] = widget.settings[existing]
+    for (var key in values) {
+      if (values[key] === undefined) delete entry[key]
+      else entry[key] = values[key]
+    }
+    widget.settings = entry
+    if (widget.bar && widget.bar.shell && typeof widget.bar.shell.updateEntryInline === "function")
+      widget.bar.shell.updateEntryInline(widget.moduleName, entry)
+  }
+
+  // One notification per phase end, however many bars saw it end: the first
+  // to make the marker directory sends it. The words reach the command only as
+  // positional arguments, never as shell text.
+  function announce(event) {
+    if (!notify) return
+    var name = rowName(event)
+    var headline, detail, glyph
+    if (event.type === "workDone") {
+      glyph = iconRest
+      headline = event.restSec > 0 ? strings.t("notify.workDone") : strings.t("notify.workDone.noRest")
+      detail = event.restSec > 0
+        ? strings.t("notify.workDone.detail").arg(name).arg(Commons.I18n.formatNumber(Math.round(event.restSec / 60)))
+        : name
+    } else {
+      glyph = iconTimer
+      headline = strings.t("notify.restDone")
+      detail = event.next ? strings.t("notify.restDone.next") : strings.t("notify.restDone.pick")
+    }
+    var marker = runDir + "/" + event.type + "-" + Math.round(event.at)
+    Quickshell.execDetached(["bash", "-lc",
+      'mkdir -p "$1" && find "$1" -mindepth 1 -maxdepth 1 -mmin +60 -delete; mkdir "$2" 2>/dev/null || exit 0; shift 2; exec omarchy-notification-send "$@"',
+      "bash", runDir, marker, "-u", "normal", "-g", glyph, headline, detail])
+  }
+
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  Component.onCompleted: makeDir.running = true
+  onRepeatChanged: tick()
+  onOpenedChanged: if (opened) {
+    tick()
+    Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+  }
+
+  Process {
+    id: makeDir
+    command: ["mkdir", "-p", widget.stateDir]
+    onExited: widget.ready = true
+  }
+
+  FileView {
+    id: storeFile
+    path: widget.ready ? widget.stateDir + "/state.json" : ""
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: widget.load(text())
+    onLoadFailed: widget.load("")
+    onFileChanged: reload()
+  }
+
+  // Once a second while a timer counts down; a paused or idle timer costs nothing.
+  Timer {
+    interval: 1000
+    repeat: true
+    running: widget.running && !widget.paused
+    triggeredOnStart: true
+    onTriggered: widget.tick()
+  }
+
+  // The day list must roll over at midnight even while nothing runs.
+  Timer {
+    interval: 60000
+    repeat: true
+    running: widget.opened && !(widget.running && !widget.paused)
+    onTriggered: widget.nowMs = Date.now()
+  }
+
+  ShellIpc {
+    target: widget.ipcTarget
+    function open(): void { widget.open() }
+    function close(): void { widget.close() }
+    function toggle(): void { widget.toggle() }
+    // A preset id (pomodoro, desktime, ultradian) or the name of one of your timers.
+    function start(name: string): string { return widget.startNamed(name) ? "started" : "unknown timer" }
+    function pause(): string { widget.pause(); return widget.paused ? "paused" : "not running" }
+    function resume(): string { widget.resume(); return widget.running ? "running" : "not running" }
+    function stop(): string { widget.stop(); return "stopped" }
+    function state(): string {
+      return JSON.stringify({
+        running: widget.running,
+        paused: widget.paused,
+        phase: widget.running ? widget.timer.phase : "",
+        timer: widget.timerName,
+        left: widget.secondsLeft,
+        today: widget.days[0]
+      })
+    }
+  }
+
+  TextMetrics {
+    id: clockMetrics
+    font.family: button.fontFamily
+    font.pixelSize: button.fontSize
+    // Digits measured as zeros, so the slot does not twitch as they change.
+    text: button.labelText.replace(/\d/g, "0")
+  }
+
+  BarIconButton {
+    id: button
+    anchors.fill: parent
+    bar: widget.bar
+    text: widget.resting ? widget.iconRest : widget.iconTimer
+    labelText: widget.running && widget.showCountdown && !vertical ? widget.clockText : ""
+    slotSize: Style.bar.iconSlot + (labelText !== "" ? Math.ceil(clockMetrics.advanceWidth) + Style.space(4) : 0)
+    dimmed: widget.paused
+    tooltipText: widget.running ? widget.statusText : strings.t("title")
+    onPressed: function(buttonCode) {
+      if (buttonCode === Qt.RightButton && widget.running) widget.togglePause()
+      else if (buttonCode === Qt.MiddleButton && widget.running) widget.stop()
+      else widget.toggle()
+    }
+  }
+
+  KeyboardPanel {
+    id: panel
+    anchorItem: button
+    owner: widget
+    bar: widget.bar
+    open: widget.opened
+    focusTarget: panel.loadedContent
+    contentWidth: panel.fittedContentWidth(Style.space(380))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+
+    content: PanelKeyCatcher {
+      id: keys
+      implicitHeight: column.implicitHeight
+      anchors.fill: parent
+
+      // The row the keyboard or the pointer is on.
+      property int cursor: 0
+      readonly property int rowCount: widget.rows.length
+      onRowCountChanged: cursor = Math.max(0, Math.min(cursor, rowCount - 1))
+
+      blocked: nameField.activeFocus || workField.field.activeFocus || restField.field.activeFocus
+
+      function startCursor() { if (widget.startRow(cursor)) widget.close() }
+
+      function addFromForm() {
+        if (!widget.addCustom(nameField.text, workField.field.value, restField.field.value)) return
+        nameField.text = ""
+        keys.forceActiveFocus()
+      }
+
+      onMoveRequested: function(dx, dy) {
+        if (dy !== 0 && rowCount > 0) cursor = (cursor + dy + rowCount) % rowCount
+      }
+      onActivateRequested: startCursor()
+      onCloseRequested: widget.close()
+      onDeleteRequested: {
+        var row = widget.rows[cursor]
+        if (row && row.customIndex >= 0) widget.removeCustom(row.customIndex)
+      }
+      onTabRequested: function(direction) { widget.switchPanel(direction) }
+      onTextKey: function(text, modifiers) {
+        if (modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
+        if (text === "p" && widget.running) widget.togglePause()
+        else if (text === "s" && widget.running) widget.stop()
+        else if (text === "n") nameField.forceActiveFocus()
+      }
+
+      Column {
+        id: column
+        width: parent.width
+        spacing: Style.space(12)
+
+        PanelHero {
+          id: hero
+          width: parent.width
+          title: strings.t("title")
+          meta: widget.statusText
+          foreground: widget.foreground
+          fontFamily: widget.fontFamily
+          iconOpacity: widget.paused ? 0.5 : 1.0
+          iconComponent: Component {
+            Text {
+              textFormat: Text.PlainText
+              text: widget.resting ? widget.iconRest : widget.iconTimer
+              color: widget.foreground
+              font.family: widget.fontFamily
+              font.pixelSize: Style.font.display
+            }
+          }
+        }
+
+        // The running timer: the time left, and what can be done with it.
+        Item {
+          width: parent.width
+          visible: widget.running
+          implicitHeight: Math.max(bigClock.implicitHeight, actions.implicitHeight)
+          height: implicitHeight
+
+          Text {
+            id: bigClock
+            textFormat: Text.PlainText
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: widget.clockText
+            color: widget.foreground
+            opacity: widget.paused ? 0.5 : 1.0
+            font.family: widget.fontFamily
+            font.pixelSize: Style.font.displayLarge
+            font.bold: true
+          }
+
+          Row {
+            id: actions
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.spacing.controlGap
+
+            Button {
+              bordered: true
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              iconText: widget.paused ? widget.iconPlay : widget.iconPause
+              text: widget.paused ? strings.t("action.resume") : strings.t("action.pause")
+              onClicked: widget.togglePause()
+            }
+
+            Button {
+              bordered: true
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              iconText: widget.iconStop
+              text: widget.resting ? strings.t("action.endRest") : strings.t("action.stop")
+              onClicked: widget.stop()
+            }
+          }
+        }
+
+        PanelSeparator { foreground: widget.foreground }
+
+        PanelSectionHeader {
+          text: strings.t("section.timers")
+          foreground: widget.foreground
+          fontFamily: widget.fontFamily
+        }
+
+        Column {
+          width: parent.width
+          spacing: Style.space(2)
+
+          Repeater {
+            model: widget.rows
+
+            CursorSurface {
+              id: timerRow
+              required property var modelData
+              required property int index
+              readonly property bool own: modelData.customIndex >= 0
+              readonly property bool isRunning: widget.running && widget.timer.preset === modelData.preset
+                && (modelData.preset !== "" || widget.timer.name === modelData.name)
+
+              width: parent.width
+              implicitHeight: labels.implicitHeight + Style.space(12)
+              height: implicitHeight
+              foreground: widget.foreground
+              hasCursor: keys.cursor === index
+              current: isRunning
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onEntered: keys.cursor = timerRow.index
+                onClicked: { keys.cursor = timerRow.index; keys.startCursor() }
+              }
+
+              Column {
+                id: labels
+                anchors.left: parent.left
+                anchors.leftMargin: Style.spacing.rowPaddingX
+                anchors.right: remove.visible ? remove.left : parent.right
+                anchors.rightMargin: Style.spacing.rowPaddingX
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(2)
+
+                Item {
+                  width: parent.width
+                  implicitHeight: Math.max(nameText.implicitHeight, specText.implicitHeight)
+                  height: implicitHeight
+
+                  Text {
+                    id: nameText
+                    textFormat: Text.PlainText
+                    anchors.left: parent.left
+                    anchors.right: specText.left
+                    anchors.rightMargin: Style.space(8)
+                    text: widget.rowName(timerRow.modelData)
+                    color: widget.foreground
+                    font.family: widget.fontFamily
+                    font.pixelSize: Style.font.body
+                    font.bold: true
+                    elide: Text.ElideRight
+                  }
+
+                  Text {
+                    id: specText
+                    textFormat: Text.PlainText
+                    anchors.right: parent.right
+                    anchors.baseline: nameText.baseline
+                    text: widget.rowSpec(timerRow.modelData)
+                    color: widget.foreground
+                    font.family: widget.fontFamily
+                    font.pixelSize: Style.font.bodySmall
+                  }
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  width: parent.width
+                  text: timerRow.own ? strings.t("basis.custom") : strings.t("basis." + timerRow.modelData.preset)
+                  color: widget.dim
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.caption
+                  elide: Text.ElideRight
+                }
+              }
+
+              PanelActionButton {
+                id: remove
+                visible: timerRow.own
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(6)
+                anchors.verticalCenter: parent.verticalCenter
+                iconText: widget.iconRemove
+                tooltipText: strings.t("action.remove")
+                foreground: widget.foreground
+                hoverColor: widget.bar ? widget.bar.urgent : Commons.Color.urgent
+                fontFamily: widget.fontFamily
+                onHovered: function(isHovered) { if (isHovered) keys.cursor = timerRow.index }
+                onClicked: widget.removeCustom(timerRow.modelData.customIndex)
+              }
+            }
+          }
+        }
+
+        PanelSectionHeader {
+          text: strings.t("section.own")
+          foreground: widget.foreground
+          fontFamily: widget.fontFamily
+        }
+
+        // Escape in a field hands the keys back to the panel instead of closing it.
+        Item {
+          id: form
+          width: parent.width
+          implicitHeight: formRow.implicitHeight
+          height: implicitHeight
+          Keys.onEscapePressed: keys.forceActiveFocus()
+
+          readonly property int numberWidth: Style.space(84)
+
+          Row {
+            id: formRow
+            width: parent.width
+            spacing: Style.spacing.controlGap
+
+            Column {
+              width: parent.width - 2 * (form.numberWidth + formRow.spacing) - (add.width + formRow.spacing)
+              spacing: Style.spacing.md
+
+              Text {
+                textFormat: Text.PlainText
+                text: strings.t("field.name")
+                color: widget.dim
+                font.family: widget.fontFamily
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              TextField {
+                id: nameField
+                width: parent.width
+                height: workField.field.height
+                foreground: widget.foreground
+                font.family: widget.fontFamily
+                maximumLength: Model.MAX_NAME
+                verticalPadding: 0
+                verticalAlignment: TextInput.AlignVCenter
+                onAccepted: keys.addFromForm()
+              }
+            }
+
+            NumberField {
+              id: workField
+              label: strings.t("field.work")
+              fieldWidth: form.numberWidth
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              from: 1
+              to: Model.MAX_WORK
+              value: 45
+            }
+
+            NumberField {
+              id: restField
+              label: strings.t("field.rest")
+              fieldWidth: form.numberWidth
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              from: 0
+              to: Model.MAX_REST
+              value: 10
+            }
+
+            PanelActionButton {
+              id: add
+              anchors.bottom: parent.bottom
+              size: workField.field.height
+              bordered: true
+              enabled: nameField.text.trim() !== "" && widget.custom.length < Model.MAX_CUSTOM
+              iconText: widget.iconPlus
+              tooltipText: strings.t("action.add")
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              onClicked: keys.addFromForm()
+            }
+          }
+        }
+
+        PanelSeparator { foreground: widget.foreground }
+
+        PanelSectionHeader {
+          text: strings.t("section.days")
+          foreground: widget.foreground
+          fontFamily: widget.fontFamily
+        }
+
+        Column {
+          width: parent.width
+          spacing: Style.space(4)
+
+          Repeater {
+            model: widget.days
+
+            Item {
+              id: dayRow
+              required property var modelData
+              required property int index
+              readonly property bool today: index === 0
+              readonly property bool empty: modelData.intervals === 0
+
+              width: parent.width
+              implicitHeight: dayName.implicitHeight
+              height: implicitHeight
+              opacity: empty && !today ? 0.55 : 1.0
+
+              Text {
+                id: dayName
+                textFormat: Text.PlainText
+                anchors.left: parent.left
+                text: dayRow.today ? strings.t("days.today")
+                  : new Date(dayRow.modelData.ms).toLocaleDateString(widget.formatLocale, "ddd d MMM")
+                color: widget.foreground
+                font.family: widget.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: dayRow.today
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.right: dayTime.left
+                anchors.rightMargin: Style.space(12)
+                text: strings.tn("intervals", dayRow.modelData.intervals).arg(Commons.I18n.formatNumber(dayRow.modelData.intervals))
+                color: widget.dim
+                font.family: widget.fontFamily
+                font.pixelSize: Style.font.body
+              }
+
+              Text {
+                id: dayTime
+                textFormat: Text.PlainText
+                anchors.right: parent.right
+                width: Style.space(96)
+                horizontalAlignment: Text.AlignRight
+                text: widget.durationText(dayRow.modelData.total)
+                color: widget.foreground
+                font.family: widget.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: dayRow.today
+              }
+            }
+          }
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          width: parent.width
+          text: strings.t("days.about")
+          color: widget.dim
+          font.family: widget.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
+      }
+    }
+  }
+}

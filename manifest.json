@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "praxis-dev.productivity-timer",
+  "name": "Productivity timer",
+  "version": "1.0.0",
+  "author": "Igor Chesnokov",
+  "license": "MIT",
+  "description": "A work and rest timer for the Omarchy bar: research-based intervals with their rest periods, your own timers, a countdown in the bar, and a daily count of intervals and productive time.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Productivity timer",
+    "description": "Work and rest intervals with a countdown in the bar and daily statistics.",
+    "category": "Time",
+    "aliases": [
+      "pomodoro",
+      "timer",
+      "focus",
+      "productivity"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "showCountdown": true,
+      "repeat": false,
+      "notify": true
+    },
+    "schema": [
+      {
+        "key": "showCountdown",
+        "type": "boolean",
+        "label": "Show the countdown in the bar while a timer runs",
+        "defaultValue": true
+      },
+      {
+        "key": "repeat",
+        "type": "boolean",
+        "label": "Start the next interval by itself when the rest ends",
+        "defaultValue": false
+      },
+      {
+        "key": "notify",
+        "type": "boolean",
+        "label": "Show a notification when work ends and when rest ends",
+        "defaultValue": true
+      }
+    ]
+  }
+}
