@@ -36,7 +36,7 @@ in the panel: a name, minutes of act, minutes of rest (0 for none).
 
 ## Sessions
 
-Each timer has a count on its left. Plus adds one of that timer to the end of
+Each timer has a count on its right. Plus adds one of that timer to the end of
 the session, minus takes the last one out, so the session runs in the order
 you built it: two Pomodoros, then your own 45 / 15, then an Ultradian. Under
 the list the panel shows the order, how long it all takes and the time it

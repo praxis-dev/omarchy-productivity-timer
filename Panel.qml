@@ -548,8 +548,8 @@ Panel {
               // How many of this timer are in the session.
               Row {
                 id: stepper
-                anchors.left: parent.left
-                anchors.leftMargin: Style.space(6)
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(2)
 
@@ -589,10 +589,10 @@ Panel {
 
               Column {
                 id: labels
-                anchors.left: stepper.right
-                anchors.leftMargin: Style.space(10)
-                anchors.right: remove.visible ? remove.left : parent.right
-                anchors.rightMargin: Style.spacing.rowPaddingX
+                anchors.left: parent.left
+                anchors.leftMargin: Style.spacing.rowPaddingX
+                anchors.right: remove.visible ? remove.left : stepper.left
+                anchors.rightMargin: Style.space(10)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(2)
 
@@ -641,7 +641,7 @@ Panel {
               PanelActionButton {
                 id: remove
                 visible: timerRow.own
-                anchors.right: parent.right
+                anchors.right: stepper.left
                 anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 iconText: widget.iconRemove
