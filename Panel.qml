@@ -40,6 +40,13 @@ Panel {
   readonly property bool resting: running && timer.phase === "rest"
   readonly property int secondsLeft: running ? Model.remaining(timer, nowMs) : 0
   readonly property string clockText: Model.formatClock(secondsLeft)
+  // In the bar: the phase in a word, then the countdown. The word is padded
+  // to the longer of the two, so the countdown stays in one place.
+  readonly property string barAct: strings.t("bar.work")
+  readonly property string barRest: strings.t("bar.rest")
+  readonly property string barLongest: barAct.length >= barRest.length ? barAct : barRest
+  readonly property string barText: (running ? (resting ? barRest : barAct) : "").padEnd(barLongest.length, " ")
+    + " " + (running ? clockText : "--:--")
   readonly property var days: Model.recentDays(store, nowMs, 7)
   // The intervals still to come; while nothing runs, the session being planned.
   readonly property var queue: store.queue
@@ -346,7 +353,16 @@ Panel {
     font.family: button.fontFamily
     font.pixelSize: button.fontSize
     // Digits measured as zeros, so the slot does not twitch as they change.
-    text: button.labelText.replace(/[\d-]/g, "0")
+    text: button.labelText === "" ? "" : widget.barLongest + " 00:00"
+  }
+
+  // The label as it is now; wider than the reserved one only when the timer
+  // is 100 minutes or longer.
+  TextMetrics {
+    id: liveMetrics
+    font.family: button.fontFamily
+    font.pixelSize: button.fontSize
+    text: button.labelText.replace(/\d/g, "0")
   }
 
   BarIconButton {
@@ -360,8 +376,8 @@ Panel {
     fontSize: Style.font.body
     // Always there, so starting a timer moves nothing in the bar: with no
     // timer it is a placeholder of the same width.
-    labelText: widget.showCountdown && !vertical ? (widget.running ? widget.clockText : "--:--") : ""
-    slotSize: Style.bar.iconSlot + (labelText !== "" ? Math.ceil(clockMetrics.advanceWidth) + Style.space(4) : 0)
+    labelText: widget.showCountdown && !vertical ? widget.barText : ""
+    slotSize: Style.bar.iconSlot + (labelText !== "" ? Math.ceil(Math.max(clockMetrics.advanceWidth, liveMetrics.advanceWidth)) + Style.space(4) : 0)
     dimmed: widget.paused
     tooltipText: widget.running ? widget.statusText : strings.t("title")
     onPressed: function(buttonCode) {

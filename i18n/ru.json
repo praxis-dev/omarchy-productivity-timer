@@ -1,6 +1,8 @@
 {
   "title": "Таймер продуктивности",
   "status.idle": "Выберите таймер",
+  "bar.work": "Действие",
+  "bar.rest": "Отдых",
   "status.work": "Действие · %1",
   "status.rest": "Отдых · %1",
   "status.paused": "Пауза · %1",

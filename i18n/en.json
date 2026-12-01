@@ -1,6 +1,8 @@
 {
   "title": "Productivity timer",
   "status.idle": "Pick a timer to start",
+  "bar.work": "Act",
+  "bar.rest": "Rest",
   "status.work": "Act · %1",
   "status.rest": "Rest · %1",
   "status.paused": "Paused · %1",
