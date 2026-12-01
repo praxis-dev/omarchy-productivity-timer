@@ -41,6 +41,9 @@ Panel {
   readonly property int secondsLeft: running ? Model.remaining(timer, nowMs) : 0
   readonly property string clockText: Model.formatClock(secondsLeft)
   readonly property var days: Model.recentDays(store, nowMs, 7)
+  // The intervals still to come; while nothing runs, the session being planned.
+  readonly property var queue: store.queue
+  readonly property bool planned: queue.length > 0
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy-productivity-timer"
@@ -50,13 +53,20 @@ Panel {
   readonly property color dim: Qt.darker(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property var formatLocale: Qt.locale(Commons.I18n.formatLocale)
+  // The time a session ends at: 24-hour or not as set, else as the language has it.
+  readonly property bool hour24: {
+    var chosen = widget.setting("hour24", null)
+    if (chosen === true || chosen === false) return chosen
+    return !/[aA]/.test(String(formatLocale.timeFormat(Locale.ShortFormat)).replace(/'[^']*'/g, ""))
+  }
 
   readonly property string iconTimer: "\u{f051b}"
-  readonly property string iconRest: "\u{f0176}"
   readonly property string iconPause: "\u{f03e4}"
   readonly property string iconPlay: "\u{f040a}"
   readonly property string iconStop: "\u{f04db}"
   readonly property string iconPlus: "\u{f0415}"
+  readonly property string iconMinus: "\u{f0374}"
+  readonly property string iconNext: "\u{f04ad}"
   readonly property string iconRemove: "\u{f0156}"
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -86,6 +96,29 @@ Panel {
     : paused ? strings.t("status.paused").arg(timerName)
     : resting ? strings.t("status.rest").arg(timerName)
     : strings.t("status.work").arg(timerName)
+
+  // "Pomodoro ×2 → Deep work": the queue in order, repeats folded together.
+  readonly property string queueText: {
+    var parts = []
+    for (var i = 0; i < queue.length;) {
+      var count = 1
+      while (i + count < queue.length && Model.sameSpec(queue[i], queue[i + count])) count++
+      parts.push(count > 1
+        ? strings.t("plan.repeat").arg(rowName(queue[i])).arg(Commons.I18n.formatNumber(count))
+        : rowName(queue[i]))
+      i += count
+    }
+    return parts.join(" \u2192 ")
+  }
+
+  // How long the session still takes, and the time of day it ends at. A
+  // paused session's end moves, so only its length is given.
+  readonly property string sessionText: {
+    var seconds = Model.sessionSeconds(store, nowMs)
+    if (paused) return durationText(seconds)
+    var end = new Date(nowMs + seconds * 1000).toLocaleTimeString(formatLocale, hour24 ? "HH:mm" : "h:mm AP")
+    return strings.t("plan.total").arg(durationText(seconds)).arg(end)
+  }
 
   function durationText(seconds) {
     var parts = Model.hoursMinutes(seconds)
@@ -137,13 +170,35 @@ Panel {
     return true
   }
 
-  function startNamed(name) {
+  function startNamed(name) { return startRow(namedRow(name)) }
+
+  // A click on a timer: started at once when nothing runs and nothing is
+  // planned, else added to the end of the session.
+  function activateRow(index) {
+    if (index < 0 || index >= rows.length) return
+    if (!running && !planned) startRow(index)
+    else addRow(index)
+  }
+
+  function addRow(index) {
+    if (index >= 0 && index < rows.length) commit(Model.enqueue(store, rows[index]))
+  }
+
+  function removeRow(index) {
+    if (index >= 0 && index < rows.length) commit(Model.dequeue(store, rows[index]))
+  }
+
+  function namedRow(name) {
     var wanted = String(name || "").trim().toLowerCase()
     for (var i = 0; i < rows.length; i++) {
-      if (rows[i].preset === wanted || (rows[i].preset === "" && rows[i].name.toLowerCase() === wanted)) return startRow(i)
+      if (rows[i].preset === wanted || (rows[i].preset === "" && rows[i].name.toLowerCase() === wanted)) return i
     }
-    return false
+    return -1
   }
+
+  function beginSession() { lastTick = Date.now(); commit(Model.begin(store, lastTick)); nowMs = lastTick }
+  function skip() { lastTick = Date.now(); commit(Model.skip(store, lastTick)); nowMs = lastTick }
+  function clearQueue() { commit(Model.clearQueue(store)) }
 
   function pause() { commit(Model.pause(store, Date.now())); nowMs = Date.now() }
   function resume() { lastTick = Date.now(); commit(Model.resume(store, lastTick)); nowMs = lastTick }
@@ -182,17 +237,18 @@ Panel {
   function announce(event) {
     if (!notify) return
     var name = rowName(event)
-    var headline, detail, glyph
+    var headline, detail
+    var glyph = iconTimer
+    var started = event.upNext ? strings.t("notify.started").arg(rowName(event.upNext)) : ""
     if (event.type === "workDone") {
-      glyph = iconRest
       headline = event.restSec > 0 ? strings.t("notify.workDone") : strings.t("notify.workDone.noRest")
       detail = event.restSec > 0
         ? strings.t("notify.workDone.detail").arg(name).arg(Commons.I18n.formatNumber(Math.round(event.restSec / 60)))
-        : name
+        : (started !== "" ? started : name)
     } else {
-      glyph = iconTimer
       headline = strings.t("notify.restDone")
-      detail = event.next ? strings.t("notify.restDone.next") : strings.t("notify.restDone.pick")
+      detail = started !== "" ? started
+        : event.next ? strings.t("notify.restDone.next") : strings.t("notify.restDone.pick")
     }
     var marker = runDir + "/" + event.type + "-" + Math.round(event.at)
     Quickshell.execDetached(["bash", "-lc",
@@ -256,6 +312,22 @@ Panel {
     function pause(): string { widget.pause(); return widget.paused ? "paused" : "not running" }
     function resume(): string { widget.resume(); return widget.running ? "running" : "not running" }
     function stop(): string { widget.stop(); return "stopped" }
+    // The session: add or take out an interval, begin the planned ones, go to the next.
+    function add(name: string): string {
+      var index = widget.namedRow(name)
+      if (index < 0) return "unknown timer"
+      widget.addRow(index)
+      return String(widget.queue.length)
+    }
+    function remove(name: string): string {
+      var index = widget.namedRow(name)
+      if (index < 0) return "unknown timer"
+      widget.removeRow(index)
+      return String(widget.queue.length)
+    }
+    function begin(): string { widget.beginSession(); return widget.running ? "running" : "nothing planned" }
+    function next(): string { widget.skip(); return widget.running ? "running" : "stopped" }
+    function clear(): string { widget.clearQueue(); return "cleared" }
     function state(): string {
       return JSON.stringify({
         running: widget.running,
@@ -263,6 +335,7 @@ Panel {
         phase: widget.running ? widget.timer.phase : "",
         timer: widget.timerName,
         left: widget.secondsLeft,
+        queue: widget.queue.map(function(q) { return q.preset || q.name }),
         today: widget.days[0]
       })
     }
@@ -280,7 +353,7 @@ Panel {
     id: button
     anchors.fill: parent
     bar: widget.bar
-    text: widget.resting ? widget.iconRest : widget.iconTimer
+    text: widget.iconTimer
     // The countdown is text to read, so it takes the size of the clock beside
     // it, not the icon size a bar label has by default. The icon is drawn to
     // the bar's icon size whatever this is.
@@ -303,7 +376,7 @@ Panel {
     bar: widget.bar
     open: widget.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(380))
+    contentWidth: panel.fittedContentWidth(Style.space(440))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
@@ -318,7 +391,11 @@ Panel {
 
       blocked: nameField.activeFocus || workField.field.activeFocus || restField.field.activeFocus
 
-      function startCursor() { if (widget.startRow(cursor)) widget.close() }
+      // Enter: begins the planned session, or acts as a click on the row.
+      function activateCursor() {
+        if (!widget.running && widget.planned) widget.beginSession()
+        else widget.activateRow(cursor)
+      }
 
       function addFromForm() {
         if (!widget.addCustom(nameField.text, workField.field.value, restField.field.value)) return
@@ -328,8 +405,10 @@ Panel {
 
       onMoveRequested: function(dx, dy) {
         if (dy !== 0 && rowCount > 0) cursor = (cursor + dy + rowCount) % rowCount
+        else if (dx > 0) widget.addRow(cursor)
+        else if (dx < 0) widget.removeRow(cursor)
       }
-      onActivateRequested: startCursor()
+      onActivateRequested: activateCursor()
       onCloseRequested: widget.close()
       onDeleteRequested: {
         var row = widget.rows[cursor]
@@ -341,6 +420,10 @@ Panel {
         if (text === "p" && widget.running) widget.togglePause()
         else if (text === "s" && widget.running) widget.stop()
         else if (text === "n") nameField.forceActiveFocus()
+        else if (text === "+" || text === "=") widget.addRow(cursor)
+        else if (text === "-") widget.removeRow(cursor)
+        else if (text === ">" && widget.running) widget.skip()
+        else if (text === "c") widget.clearQueue()
       }
 
       Column {
@@ -359,7 +442,7 @@ Panel {
           iconComponent: Component {
             Text {
               textFormat: Text.PlainText
-              text: widget.resting ? widget.iconRest : widget.iconTimer
+              text: widget.iconTimer
               color: widget.foreground
               font.family: widget.fontFamily
               font.pixelSize: Style.font.display
@@ -403,6 +486,16 @@ Panel {
             }
 
             Button {
+              visible: widget.planned
+              bordered: true
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              iconText: widget.iconNext
+              tooltipText: strings.t("action.next")
+              onClicked: widget.skip()
+            }
+
+            Button {
               bordered: true
               foreground: widget.foreground
               fontFamily: widget.fontFamily
@@ -433,6 +526,7 @@ Panel {
               required property var modelData
               required property int index
               readonly property bool own: modelData.customIndex >= 0
+              readonly property int count: Model.queueCount(widget.store, modelData)
               readonly property bool isRunning: widget.running && widget.timer.preset === modelData.preset
                 && (modelData.preset !== "" || widget.timer.name === modelData.name)
 
@@ -448,13 +542,55 @@ Panel {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onEntered: keys.cursor = timerRow.index
-                onClicked: { keys.cursor = timerRow.index; keys.startCursor() }
+                onClicked: { keys.cursor = timerRow.index; widget.activateRow(timerRow.index) }
+              }
+
+              // How many of this timer are in the session.
+              Row {
+                id: stepper
+                anchors.left: parent.left
+                anchors.leftMargin: Style.space(6)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(2)
+
+                PanelActionButton {
+                  enabled: timerRow.count > 0
+                  iconText: widget.iconMinus
+                  tooltipText: strings.t("action.fewer")
+                  foreground: widget.foreground
+                  fontFamily: widget.fontFamily
+                  onHovered: function(isHovered) { if (isHovered) keys.cursor = timerRow.index }
+                  onClicked: widget.removeRow(timerRow.index)
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Style.space(18)
+                  horizontalAlignment: Text.AlignHCenter
+                  text: Commons.I18n.formatNumber(timerRow.count)
+                  color: widget.foreground
+                  opacity: timerRow.count > 0 ? 1.0 : 0.45
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.bold: timerRow.count > 0
+                }
+
+                PanelActionButton {
+                  enabled: widget.queue.length < Model.MAX_QUEUE
+                  iconText: widget.iconPlus
+                  tooltipText: strings.t("action.more")
+                  foreground: widget.foreground
+                  fontFamily: widget.fontFamily
+                  onHovered: function(isHovered) { if (isHovered) keys.cursor = timerRow.index }
+                  onClicked: widget.addRow(timerRow.index)
+                }
               }
 
               Column {
                 id: labels
-                anchors.left: parent.left
-                anchors.leftMargin: Style.spacing.rowPaddingX
+                anchors.left: stepper.right
+                anchors.leftMargin: Style.space(10)
                 anchors.right: remove.visible ? remove.left : parent.right
                 anchors.rightMargin: Style.spacing.rowPaddingX
                 anchors.verticalCenter: parent.verticalCenter
@@ -516,6 +652,70 @@ Panel {
                 onHovered: function(isHovered) { if (isHovered) keys.cursor = timerRow.index }
                 onClicked: widget.removeCustom(timerRow.modelData.customIndex)
               }
+            }
+          }
+        }
+
+        // The session: what is planned or still to come, how long it takes,
+        // and the buttons to begin it or to empty it.
+        Item {
+          width: parent.width
+          visible: widget.planned
+          implicitHeight: Math.max(planLabels.implicitHeight, planActions.implicitHeight)
+          height: implicitHeight
+
+          Column {
+            id: planLabels
+            anchors.left: parent.left
+            anchors.right: planActions.left
+            anchors.rightMargin: Style.space(10)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(2)
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              text: (widget.running ? strings.t("plan.running") : strings.t("plan.idle")).arg(widget.queueText)
+              color: widget.foreground
+              font.family: widget.fontFamily
+              font.pixelSize: Style.font.body
+              wrapMode: Text.WordWrap
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              text: widget.sessionText
+              color: widget.dim
+              font.family: widget.fontFamily
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+            }
+          }
+
+          Row {
+            id: planActions
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.spacing.controlGap
+
+            Button {
+              visible: !widget.running
+              bordered: true
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              iconText: widget.iconPlay
+              text: strings.t("action.start")
+              onClicked: widget.beginSession()
+            }
+
+            PanelActionButton {
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: widget.iconRemove
+              tooltipText: strings.t("action.clear")
+              foreground: widget.foreground
+              fontFamily: widget.fontFamily
+              onClicked: widget.clearQueue()
             }
           }
         }

@@ -47,6 +47,11 @@
         "type": "boolean",
         "label": "Show a notification when work ends and when rest ends",
         "defaultValue": true
+      },
+      {
+        "key": "hour24",
+        "type": "boolean",
+        "label": "24-hour time for when a session ends (unset follows the language)"
       }
     ]
   }

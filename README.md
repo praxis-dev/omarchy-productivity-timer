@@ -1,8 +1,9 @@
 # Productivity timer for Omarchy
 
-A work and rest timer in the Omarchy bar. Pick an interval, the countdown runs
-beside the icon, a notification tells you when to rest and when the rest is
-over, and the panel keeps a daily count of intervals and productive time.
+A work and rest timer in the Omarchy bar. Pick an interval, or line up a
+session of several, of different kinds if you like. The countdown runs beside
+the icon, a notification tells you when to rest and when the rest is over, and
+the panel keeps a daily count of intervals and productive time.
 
 The built-in intervals come from research, not from taste:
 
@@ -17,7 +18,7 @@ Studies agree that regular breaks help; none shows that one exact number beats
 the others. Details and sources are under [Timers](#timers) and
 [Sources](#sources).
 
-![The panel under the bar: a running 52 / 17 timer, the list of timers, and the last 7 days](preview.png)
+![The panel under the bar: a running Pomodoro, the timers with a count beside each, the rest of the session, and the last 7 days](preview.png)
 
 ## Timers
 
@@ -33,17 +34,36 @@ micro-breaks). No study shows that one of these exact numbers beats the
 others, so pick the one you keep to. You can add up to 20 timers of your own
 in the panel: a name, minutes of work, minutes of rest (0 for none).
 
+## Sessions
+
+Each timer has a count on its left. Plus adds one of that timer to the end of
+the session, minus takes the last one out, so the session runs in the order
+you built it: two Pomodoros, then your own 45 / 15, then an Ultradian. Under
+the list the panel shows the order, how long it all takes and the time it
+ends at. Start begins it, and each interval starts by itself when the rest of
+the one before ends.
+
+While a session runs you can keep adding to it or taking from it. The skip
+button goes to the next interval; Stop ends the whole session.
+
+A click on a timer's name is the short way: with nothing running and nothing
+planned it starts that one timer at once, otherwise it adds one to the session.
+
 ## What is counted
 
-- One interval is one work period that ran to its end. Stop it early and
-  nothing is counted.
-- Productive time is the work plus the rest of every finished interval. Rest
-  you cut short counts for as long as you took.
+- One interval is one work period that ran to its end.
+- Productive time is the work plus the rest of every interval.
+- Work or rest you cut short, by stopping, skipping or starting another
+  timer, counts for the time you actually spent, rounded to the minute. It
+  adds to the day's productive time and not to its intervals. Paused time is
+  never counted.
 - The panel shows today and the six days before. About 400 days are kept in
   `~/.local/state/omarchy-productivity-timer/state.json`; nothing leaves your
   machine.
 - If the machine sleeps during work, the timer is paused at the moment it
   fell asleep. Rest keeps running through sleep.
+- A shell restart or a plugin update does not interrupt a running timer or
+  session.
 
 ## Install
 
@@ -59,16 +79,27 @@ omarchy bar move praxis-dev.productivity-timer --section centerEnd --index 0
 
 ## Use
 
-- Click the icon: the panel. Click a timer to start it.
+- Click the icon: the panel.
 - Right-click the icon: pause or resume. Middle-click: stop.
-- In the panel: Up/Down or j/k choose a timer, Enter starts it, `p` pauses,
-  `s` stops, `n` goes to the name field, `x` removes one of your own timers.
+- In the panel: Up/Down or j/k choose a timer; Right/Left, l/h or +/- change
+  its count; Enter begins the planned session, or starts the chosen timer when
+  nothing is planned; `p` pauses, `>` skips to the next interval, `s` stops,
+  `c` empties the session, `n` goes to the name field, `x` removes one of your
+  own timers.
+
+A timer is named by its preset id (`pomodoro`, `desktime`, `ultradian`) or by
+the name you gave your own.
 
 ```bash
-omarchy-shell praxis-dev.productivity-timer start pomodoro   # or desktime, ultradian, or your timer's name
+omarchy-shell praxis-dev.productivity-timer start pomodoro   # start one now, in place of whatever runs
+omarchy-shell praxis-dev.productivity-timer add pomodoro     # add one to the session
+omarchy-shell praxis-dev.productivity-timer remove pomodoro  # take the last one out
+omarchy-shell praxis-dev.productivity-timer begin            # begin the planned session
+omarchy-shell praxis-dev.productivity-timer next             # skip to the next interval
+omarchy-shell praxis-dev.productivity-timer clear            # empty the session
 omarchy-shell praxis-dev.productivity-timer pause
 omarchy-shell praxis-dev.productivity-timer resume
-omarchy-shell praxis-dev.productivity-timer stop
+omarchy-shell praxis-dev.productivity-timer stop             # end the session
 omarchy-shell praxis-dev.productivity-timer state            # as JSON
 omarchy-shell praxis-dev.productivity-timer toggle           # the panel
 ```
@@ -80,7 +111,8 @@ In the bar's widget settings, or with `omarchy bar set praxis-dev.productivity-t
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `showCountdown` | `true` | Show the countdown in the bar while a timer runs |
-| `repeat` | `false` | Start the next interval by itself when the rest ends |
+| `repeat` | `false` | With nothing left in the session, start the same interval again when the rest ends |
+| `hour24` | unset | 24-hour time for when a session ends; unset follows the language |
 | `notify` | `true` | Show a notification when work ends and when rest ends |
 | `custom` | none | Your own timers, written by the panel: `[{"name": "Deep work", "work": 45, "rest": 15}]` |
 

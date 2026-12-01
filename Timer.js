@@ -1,16 +1,20 @@
 // The timer and its statistics, with no QML in it so `node --test` can run it.
 //
 // The store is one JSON file:
-//   { version, timer, days }
+//   { version, timer, queue, days }
 // `timer` is null while nothing runs, else
 //   { preset, name, workSec, restSec, phase, endsAt, pausedLeft, day }
 // where `phase` is "work" or "rest", `endsAt` is the wall-clock millisecond the
 // phase ends at, `pausedLeft` the seconds left while paused (else null), and
 // `day` the day the interval was counted in, set when its work ends.
+// `queue` is the intervals still to come in the session, in order, each
+// { preset, name, work, rest } in minutes. While nothing runs it is the plan
+// being put together. An empty queue is left out of the file.
 // `days` maps "YYYY-MM-DD" to { intervals, work, rest }, the last two in seconds.
 //
-// An interval is counted when its work phase runs to the end. Its rest is added
-// when the rest ends, or as much of it as was taken when it is stopped early.
+// An interval is counted when its work phase runs to the end. Work or rest
+// that is interrupted adds the time actually spent, rounded to the minute, and
+// no interval.
 // Every function returns a new store and leaves the one it was given alone.
 
 // Minutes. Sources are in the README.
@@ -24,12 +28,13 @@ var MAX_CUSTOM = 20
 var MAX_NAME = 40
 var MAX_WORK = 600
 var MAX_REST = 240
+var MAX_QUEUE = 50
 var KEEP_DAYS = 400
 // A gap between two ticks longer than this means the machine slept.
 var SLEEP_GAP_MS = 60000
 
 function emptyStore() {
-  return { version: 1, timer: null, days: {} }
+  return { version: 1, timer: null, queue: [], days: {} }
 }
 
 function wholeNumber(value, min, max) {
@@ -88,6 +93,34 @@ function removeCustom(list, index) {
   return current
 }
 
+// ---- one interval as it is picked: a preset or one of the user's own, in minutes
+
+function parseSpec(value) {
+  if (!value || typeof value !== "object") return null
+  var work = wholeNumber(value.work, 1, MAX_WORK)
+  var rest = wholeNumber(value.rest, 0, MAX_REST)
+  if (work === null || rest === null) return null
+  var preset = ""
+  for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value.preset) preset = PRESETS[i].id
+  var name = cleanName(value.name)
+  if (preset === "" && name === "") return null
+  return { preset: preset, name: preset === "" ? name : "", work: work, rest: rest }
+}
+
+function sameSpec(a, b) {
+  return !!a && !!b && a.preset === b.preset && (a.preset !== "" || a.name === b.name)
+}
+
+function parseQueue(value) {
+  var list = []
+  if (!Array.isArray(value)) return list
+  for (var i = 0; i < value.length && list.length < MAX_QUEUE; i++) {
+    var spec = parseSpec(value[i])
+    if (spec) list.push(spec)
+  }
+  return list
+}
+
 // ---- the store
 
 function parseTimer(value) {
@@ -120,6 +153,7 @@ function parseStore(text) {
   try { raw = JSON.parse(String(text || "")) } catch (e) { return store }
   if (!raw || typeof raw !== "object") return store
   store.timer = parseTimer(raw.timer)
+  store.queue = parseQueue(raw.queue)
   var days = raw.days && typeof raw.days === "object" ? raw.days : {}
   var keys = Object.keys(days).filter(validDayKey).sort().slice(-KEEP_DAYS)
   keys.forEach(function(key) {
@@ -133,8 +167,13 @@ function parseStore(text) {
   return store
 }
 
+// An empty queue is not written, so a store without a session is the file
+// the first version wrote.
 function serialise(store) {
-  return JSON.stringify(store, null, 2) + "\n"
+  var out = { version: store.version, timer: store.timer }
+  if (store.queue && store.queue.length > 0) out.queue = store.queue
+  out.days = store.days
+  return JSON.stringify(out, null, 2) + "\n"
 }
 
 function copy(store) {
@@ -154,23 +193,106 @@ function addToDay(store, key, intervals, work, rest) {
 
 // ---- the timer
 
-// `spec` is { preset, name, work, rest } with minutes. Whatever was running is dropped.
-function start(store, spec, now) {
-  var work = wholeNumber(spec && spec.work, 1, MAX_WORK)
-  var rest = wholeNumber(spec && spec.rest, 0, MAX_REST)
-  if (work === null || rest === null) return store
-  var next = copy(store)
-  next.timer = parseTimer({
+function timerFor(spec, now) {
+  return parseTimer({
     preset: spec.preset,
     name: spec.name,
-    workSec: work * 60,
-    restSec: rest * 60,
+    workSec: spec.work * 60,
+    restSec: spec.rest * 60,
     phase: "work",
-    endsAt: now + work * 60000,
+    endsAt: now + spec.work * 60000,
     pausedLeft: null,
     day: ""
   })
+}
+
+function wholeMinutes(seconds) {
+  return Math.round(Math.max(0, seconds) / 60) * 60
+}
+
+// Adds what the running phase has used so far, rounded to the minute, to the
+// days. Used whenever a phase is cut short. Paused time is not in it.
+function recordSpent(store, now) {
+  var timer = store.timer
+  if (!timer) return
+  if (timer.phase === "work") {
+    var worked = wholeMinutes(timer.workSec - remaining(timer, now))
+    if (worked > 0) addToDay(store, dayKey(now), 0, worked, 0)
+  } else {
+    var rested = wholeMinutes(timer.restSec - remaining(timer, now))
+    if (rested > 0) addToDay(store, timer.day || dayKey(now), 0, 0, rested)
+  }
+}
+
+// `spec` is { preset, name, work, rest } with minutes. Whatever was running is
+// cut short, with its time recorded; the queue stays.
+function start(store, spec, now) {
+  var parsed = parseSpec(spec)
+  if (!parsed) return store
+  var next = copy(store)
+  recordSpent(next, now)
+  next.timer = timerFor(parsed, now)
   return next
+}
+
+// ---- the session: the intervals still to come
+
+function enqueue(store, spec) {
+  var parsed = parseSpec(spec)
+  if (!parsed || store.queue.length >= MAX_QUEUE) return store
+  var next = copy(store)
+  next.queue.push(parsed)
+  return next
+}
+
+// Takes the last interval of that kind out of the queue.
+function dequeue(store, spec) {
+  for (var i = store.queue.length - 1; i >= 0; i--) {
+    if (!sameSpec(store.queue[i], spec)) continue
+    var next = copy(store)
+    next.queue.splice(i, 1)
+    return next
+  }
+  return store
+}
+
+function clearQueue(store) {
+  if (store.queue.length === 0) return store
+  var next = copy(store)
+  next.queue = []
+  return next
+}
+
+function queueCount(store, spec) {
+  var count = 0
+  for (var i = 0; i < store.queue.length; i++) if (sameSpec(store.queue[i], spec)) count++
+  return count
+}
+
+// Starts the first queued interval when nothing is running.
+function begin(store, now) {
+  if (store.timer || store.queue.length === 0) return store
+  var next = copy(store)
+  next.timer = timerFor(next.queue.shift(), now)
+  return next
+}
+
+// Cuts the running interval short and goes on to the next queued one, if any.
+function skip(store, now) {
+  if (!store.timer) return store
+  var next = copy(store)
+  recordSpent(next, now)
+  next.timer = next.queue.length > 0 ? timerFor(next.queue.shift(), now) : null
+  return next
+}
+
+// Seconds from now until the running interval and every queued one is over.
+function sessionSeconds(store, now) {
+  var total = 0
+  var timer = store.timer
+  if (timer) total += remaining(timer, now) + (timer.phase === "work" ? timer.restSec : 0)
+  for (var i = 0; i < store.queue.length; i++) total += (store.queue[i].work + store.queue[i].rest) * 60
+  return total
 }
 
 // Seconds left in the running phase.
@@ -195,23 +317,21 @@ function resume(store, now) {
   return next
 }
 
-// Stopped during work, the interval is dropped. Stopped during rest, the rest
-// taken so far is counted.
+// Ends the session: the running phase is cut short with its time recorded,
+// and the queue is emptied.
 function stop(store, now) {
   if (!store.timer) return store
-  var timer = store.timer
   var next = copy(store)
-  if (timer.phase === "rest") {
-    var taken = Math.max(0, timer.restSec - remaining(timer, now))
-    addToDay(next, timer.day || dayKey(now), 0, 0, taken)
-  }
+  recordSpent(next, now)
   next.timer = null
+  next.queue = []
   return next
 }
 
 // Moves the timer past every phase that has ended by `now`. Returns
 // { store, events }; each event is { type: "workDone" | "restDone", at,
-// preset, name, restSec, next } where `next` says whether another phase began.
+// preset, name, restSec, next, upNext } where `next` says whether another phase
+// began, and `upNext` is the queued interval that began, if one did.
 function advance(store, now, repeat) {
   var events = []
   var timer = store.timer
@@ -228,21 +348,26 @@ function advance(store, now, repeat) {
       if (timer.restSec > 0) {
         timer.phase = "rest"
         timer.endsAt = endedAt + timer.restSec * 1000
-        events.push(event("workDone", endedAt, timer, true))
+        events.push(event("workDone", endedAt, timer, true, null))
         continue
       }
-      events.push(event("workDone", endedAt, timer, repeat === true))
     } else {
       addToDay(next, timer.day || dayKey(endedAt), 0, 0, timer.restSec)
-      events.push(event("restDone", endedAt, timer, repeat === true))
     }
-    if (repeat === true) {
-      // The next interval starts now, not when the last one ended: time the
-      // machine was off is not worked time.
+    var done = timer.phase === "work" ? "workDone" : "restDone"
+    // The next interval starts now, not when the last one ended: time the
+    // machine was off is not worked time.
+    if (next.queue.length > 0) {
+      var upNext = next.queue.shift()
+      events.push(event(done, endedAt, timer, true, upNext))
+      next.timer = timerFor(upNext, now)
+    } else if (repeat === true) {
+      events.push(event(done, endedAt, timer, true, null))
       timer.phase = "work"
       timer.endsAt = now + timer.workSec * 1000
       timer.day = ""
     } else {
+      events.push(event(done, endedAt, timer, false, null))
       next.timer = null
     }
     break
@@ -250,8 +375,8 @@ function advance(store, now, repeat) {
   return { store: next, events: events }
 }
 
-function event(type, at, timer, next) {
-  return { type: type, at: at, preset: timer.preset, name: timer.name, restSec: timer.restSec, next: next }
+function event(type, at, timer, next, upNext) {
+  return { type: type, at: at, preset: timer.preset, name: timer.name, restSec: timer.restSec, next: next, upNext: upNext }
 }
 
 // The machine slept through part of a work phase: the work is paused at the
@@ -300,6 +425,16 @@ if (typeof module !== "undefined") {
     MAX_NAME: MAX_NAME,
     MAX_WORK: MAX_WORK,
     MAX_REST: MAX_REST,
+    MAX_QUEUE: MAX_QUEUE,
+    parseSpec: parseSpec,
+    sameSpec: sameSpec,
+    enqueue: enqueue,
+    dequeue: dequeue,
+    clearQueue: clearQueue,
+    queueCount: queueCount,
+    begin: begin,
+    skip: skip,
+    sessionSeconds: sessionSeconds,
     SLEEP_GAP_MS: SLEEP_GAP_MS,
     emptyStore: emptyStore,
     dayKey: dayKey,

@@ -105,11 +105,32 @@ test("pause holds the time left and resume carries on from it", () => {
   assert.strictEqual(run(s, NOON + 65 * MIN).store.days[DAY].intervals, 1)
 })
 
-test("stopping during work counts nothing", () => {
+test("stopping during work records the minutes worked and no interval", () => {
   let s = T.start(T.emptyStore(), pomodoro, NOON)
   s = T.stop(s, NOON + 20 * MIN)
   assert.strictEqual(s.timer, null)
-  assert.deepStrictEqual(s.days, {})
+  assert.deepStrictEqual(s.days[DAY], { intervals: 0, work: 1200, rest: 0 })
+})
+
+test("time spent is rounded to the minute, and under half a minute is nothing", () => {
+  const s = T.start(T.emptyStore(), pomodoro, NOON)
+  assert.deepStrictEqual(T.stop(s, NOON + 20000).days, {})
+  assert.strictEqual(T.stop(s, NOON + 7 * MIN + 29000).days[DAY].work, 420)
+  assert.strictEqual(T.stop(s, NOON + 7 * MIN + 31000).days[DAY].work, 480)
+})
+
+test("paused time is not time spent", () => {
+  let s = T.start(T.emptyStore(), pomodoro, NOON)
+  s = T.pause(s, NOON + 10 * MIN)
+  s = T.stop(s, NOON + 3 * 60 * MIN)
+  assert.strictEqual(s.days[DAY].work, 600)
+})
+
+test("starting another timer records the time spent on the one it replaces", () => {
+  let s = T.start(T.emptyStore(), pomodoro, NOON)
+  s = T.start(s, { preset: "ultradian", work: 90, rest: 20 }, NOON + 12 * MIN)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 0, work: 720, rest: 0 })
+  assert.strictEqual(s.timer.preset, "ultradian")
 })
 
 test("stopping during rest counts the rest taken so far", () => {
@@ -272,4 +293,113 @@ test("a paused timer and a rest in progress survive the file too", () => {
   r = T.parseStore(T.serialise(r))
   assert.strictEqual(r.timer.phase, "rest")
   assert.strictEqual(r.timer.day, DAY)
+})
+
+// ---- sessions: several intervals, of any kinds, one after another
+
+const ultradian = { preset: "ultradian", name: "", work: 90, rest: 20 }
+const deep = { preset: "", name: "Deep work", work: 45, rest: 15 }
+
+function planned() {
+  let s = T.emptyStore()
+  for (const spec of [pomodoro, pomodoro, deep, ultradian]) s = T.enqueue(s, spec)
+  return s
+}
+
+test("the queue keeps the order intervals were added in, and counts each kind", () => {
+  const s = planned()
+  assert.deepStrictEqual(s.queue.map(q => q.preset || q.name), ["pomodoro", "pomodoro", "Deep work", "ultradian"])
+  assert.strictEqual(T.queueCount(s, pomodoro), 2)
+  assert.strictEqual(T.queueCount(s, deep), 1)
+  assert.strictEqual(T.queueCount(s, { preset: "desktime" }), 0)
+})
+
+test("taking one out removes the last of that kind", () => {
+  let s = T.enqueue(planned(), pomodoro)
+  s = T.dequeue(s, pomodoro)
+  assert.deepStrictEqual(s.queue.map(q => q.preset || q.name), ["pomodoro", "pomodoro", "Deep work", "ultradian"])
+  assert.strictEqual(T.dequeue(s, { preset: "desktime" }), s)
+})
+
+test("the queue refuses what is not an interval, and stops at its limit", () => {
+  let s = T.emptyStore()
+  assert.strictEqual(T.enqueue(s, { name: "", work: 10, rest: 2 }), s)
+  assert.strictEqual(T.enqueue(s, { preset: "pomodoro", work: 0, rest: 5 }), s)
+  for (let i = 0; i < T.MAX_QUEUE + 5; i++) s = T.enqueue(s, pomodoro)
+  assert.strictEqual(s.queue.length, T.MAX_QUEUE)
+})
+
+test("beginning starts the first queued interval and leaves the rest queued", () => {
+  const s = T.begin(planned(), NOON)
+  assert.strictEqual(s.timer.preset, "pomodoro")
+  assert.strictEqual(s.queue.length, 3)
+  assert.strictEqual(T.begin(s, NOON + MIN), s)
+  const empty = T.emptyStore()
+  assert.strictEqual(T.begin(empty, NOON), empty)
+})
+
+test("a session runs its intervals one after another, each kind with its own times", () => {
+  let s = T.begin(planned(), NOON)
+  let now = NOON
+  const seen = []
+  for (let step = 0; step < 20 && s.timer; step++) {
+    now = s.timer.endsAt
+    const r = T.advance(s, now)
+    r.events.forEach(e => seen.push(e.type + ":" + (e.preset || e.name) + (e.upNext ? ">" + (e.upNext.preset || e.upNext.name) : "")))
+    s = r.store
+  }
+  assert.deepStrictEqual(seen, [
+    "workDone:pomodoro", "restDone:pomodoro>pomodoro",
+    "workDone:pomodoro", "restDone:pomodoro>Deep work",
+    "workDone:Deep work", "restDone:Deep work>ultradian",
+    "workDone:ultradian", "restDone:ultradian"
+  ])
+  assert.deepStrictEqual(s.days[DAY], { intervals: 4, work: (25 + 25 + 45 + 90) * 60, rest: (5 + 5 + 15 + 20) * 60 })
+  assert.strictEqual(s.timer, null)
+  assert.deepStrictEqual(s.queue, [])
+  assert.strictEqual(now, NOON + (30 + 30 + 60 + 110) * MIN)
+})
+
+test("the queue comes before repeat", () => {
+  let s = T.begin(T.enqueue(T.enqueue(T.emptyStore(), pomodoro), deep), NOON)
+  s = T.advance(s, NOON + 30 * MIN, true).store
+  assert.strictEqual(s.timer.name, "Deep work")
+})
+
+test("skipping records the time spent and goes to the next interval", () => {
+  let s = T.begin(planned(), NOON)
+  s = T.skip(s, NOON + 10 * MIN)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 0, work: 600, rest: 0 })
+  assert.strictEqual(s.timer.preset, "pomodoro")
+  assert.strictEqual(T.remaining(s.timer, NOON + 10 * MIN), 1500)
+  assert.strictEqual(s.queue.length, 2)
+  const alone = T.skip(T.start(T.emptyStore(), pomodoro, NOON), NOON + 3 * MIN)
+  assert.strictEqual(alone.timer, null)
+})
+
+test("stopping ends the whole session", () => {
+  const s = T.stop(T.begin(planned(), NOON), NOON + 5 * MIN)
+  assert.strictEqual(s.timer, null)
+  assert.deepStrictEqual(s.queue, [])
+  assert.strictEqual(s.days[DAY].work, 300)
+})
+
+test("the session's length is what is left of this interval plus the queued ones", () => {
+  const s = T.begin(planned(), NOON)
+  assert.strictEqual(T.sessionSeconds(s, NOON + 5 * MIN), (20 + 5 + 30 + 60 + 110) * 60)
+  assert.strictEqual(T.sessionSeconds(planned(), NOON), (30 + 30 + 60 + 110) * 60)
+  assert.strictEqual(T.sessionSeconds(T.emptyStore(), NOON), 0)
+})
+
+test("a session survives the file, and a store without one is still the first version's file", () => {
+  const s = T.begin(planned(), NOON)
+  assert.deepStrictEqual(T.parseStore(T.serialise(s)), s)
+  assert.ok(!/"queue"/.test(T.serialise(T.emptyStore())))
+  assert.deepStrictEqual(T.parseStore(V1_FILE).queue, [])
+})
+
+test("a hostile queue in the file is cleaned", () => {
+  const s = T.parseStore(JSON.stringify({ queue: [{ preset: "pomodoro", work: 25, rest: 5 }, { name: "<b>x</b>", work: 1e9, rest: 1 }, 7, null,
+    { preset: "nope", name: "", work: 5, rest: 1 }] }))
+  assert.deepStrictEqual(s.queue, [{ preset: "pomodoro", name: "", work: 25, rest: 5 }])
 })

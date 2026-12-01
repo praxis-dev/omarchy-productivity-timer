@@ -26,8 +26,11 @@
   "field.work": "Work, min",
   "field.rest": "Rest, min",
   "days.today": "Today",
-  "days.about": "Productive time is the work plus the rest of every finished interval.",
-  "intervals": { "one": "%1 interval", "other": "%1 intervals" },
+  "days.about": "Productive time is the work plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval.",
+  "intervals": {
+    "one": "%1 interval",
+    "other": "%1 intervals"
+  },
   "duration.hm": "%1 h %2 min",
   "duration.m": "%1 min",
   "notify.workDone": "Time to rest",
@@ -35,5 +38,15 @@
   "notify.workDone.noRest": "Interval finished",
   "notify.restDone": "Rest is over",
   "notify.restDone.next": "The next interval has started.",
-  "notify.restDone.pick": "Start the next interval from the bar."
+  "notify.restDone.pick": "Start the next interval from the bar.",
+  "action.next": "Next interval",
+  "action.start": "Start",
+  "action.clear": "Clear the session",
+  "action.more": "One more",
+  "action.fewer": "One fewer",
+  "plan.idle": "Session: %1",
+  "plan.running": "Next: %1",
+  "plan.repeat": "%1 ×%2",
+  "plan.total": "%1 · until %2",
+  "notify.started": "%1 has started."
 }

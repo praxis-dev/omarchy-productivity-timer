@@ -17,7 +17,13 @@ preview image.
 - A phase end may be seen by several widgets at once. `Model.advance` gives the
   same result for the same store, and the notification is sent by whichever
   widget first makes the marker directory in `$XDG_RUNTIME_DIR`.
-- An interval is counted when its work runs to the end, never before.
+- An interval is counted when its work runs to the end, never before. A phase
+  cut short (stop, skip, another timer started) adds the time spent, rounded
+  to the minute, through `recordSpent`, and no interval.
+- The session is `store.queue`, in the order the user added to it. The same
+  queue is the plan while nothing runs. An empty queue is left out of the file.
+- The bar and the panel show one icon in work and in rest; the phase is in the
+  words, not in a second icon.
 - An update must never interrupt a running timer or lose a day. The timer
   lives in the store file as wall-clock times, so a rebuilt widget carries on
   from it. Keep it so:
