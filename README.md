@@ -57,9 +57,9 @@ planned it starts that one timer at once, otherwise it adds one to the session.
   timer, counts for the time you actually spent, rounded to the minute. It
   adds to the day's productive time and not to its intervals. Paused time is
   never counted.
-- The panel shows today and the six days before. About 400 days are kept in
-  `~/.local/state/omarchy-productivity-timer/state.json`; nothing leaves your
-  machine.
+- The panel shows today and the six days before. Every day is kept, with no
+  limit, in `~/.local/state/omarchy-productivity-timer/state.json`; nothing
+  leaves your machine.
 - If the machine sleeps during act, the timer is paused at the moment it
   fell asleep. Rest keeps running through sleep.
 - A shell restart or a plugin update does not interrupt a running timer or

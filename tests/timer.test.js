@@ -403,3 +403,14 @@ test("a hostile queue in the file is cleaned", () => {
     { preset: "nope", name: "", work: 5, rest: 1 }] }))
   assert.deepStrictEqual(s.queue, [{ preset: "pomodoro", name: "", work: 25, rest: 5 }])
 })
+
+test("every day is kept, however many there are", () => {
+  const days = {}
+  for (let i = 0; i < 3000; i++) days[T.dayKey(NOON - i * 86400000)] = { intervals: 1, work: 1500, rest: 300 }
+  let s = T.parseStore(JSON.stringify({ version: 1, timer: null, days }))
+  assert.strictEqual(Object.keys(s.days).length, 3000)
+  s = T.start(s, pomodoro, NOON + 86400000)
+  s = T.advance(s, NOON + 86400000 + 31 * MIN, false).store
+  s = T.parseStore(T.serialise(s))
+  assert.strictEqual(Object.keys(s.days).length, 3001)
+})

@@ -29,7 +29,6 @@ var MAX_NAME = 40
 var MAX_WORK = 600
 var MAX_REST = 240
 var MAX_QUEUE = 50
-var KEEP_DAYS = 400
 // A gap between two ticks longer than this means the machine slept.
 var SLEEP_GAP_MS = 60000
 
@@ -155,7 +154,7 @@ function parseStore(text) {
   store.timer = parseTimer(raw.timer)
   store.queue = parseQueue(raw.queue)
   var days = raw.days && typeof raw.days === "object" ? raw.days : {}
-  var keys = Object.keys(days).filter(validDayKey).sort().slice(-KEEP_DAYS)
+  var keys = Object.keys(days).filter(validDayKey).sort()
   keys.forEach(function(key) {
     var day = days[key] || {}
     var intervals = wholeNumber(day.intervals, 0, 10000)
@@ -187,8 +186,6 @@ function addToDay(store, key, intervals, work, rest) {
     work: day.work + work,
     rest: day.rest + rest
   }
-  var keys = Object.keys(store.days).sort()
-  while (keys.length > KEEP_DAYS) delete store.days[keys.shift()]
 }
 
 // ---- the timer
