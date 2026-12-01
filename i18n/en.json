@@ -1,7 +1,7 @@
 {
   "title": "Productivity timer",
   "status.idle": "Pick a timer to start",
-  "status.work": "Work · %1",
+  "status.work": "Act · %1",
   "status.rest": "Rest · %1",
   "status.paused": "Paused · %1",
   "preset.pomodoro": "Pomodoro",
@@ -11,8 +11,8 @@
   "basis.desktime": "Rhythm of the most productive workers",
   "basis.ultradian": "One full focus cycle, then a real break",
   "basis.custom": "Your timer",
-  "spec": "%1 min work · %2 min rest",
-  "spec.noRest": "%1 min work · no rest",
+  "spec": "%1 min act · %2 min rest",
+  "spec.noRest": "%1 min act · no rest",
   "action.pause": "Pause",
   "action.resume": "Resume",
   "action.stop": "Stop",
@@ -23,10 +23,10 @@
   "section.own": "Your own timer",
   "section.days": "Last 7 days",
   "field.name": "Name",
-  "field.work": "Work, min",
+  "field.work": "Act, min",
   "field.rest": "Rest, min",
   "days.today": "Today",
-  "days.about": "Productive time is the work plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval.",
+  "days.about": "Productive time is the act plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval.",
   "intervals": {
     "one": "%1 interval",
     "other": "%1 intervals"

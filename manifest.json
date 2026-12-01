@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "Igor Chesnokov",
   "license": "MIT",
-  "description": "A work and rest timer for the Omarchy bar, with a countdown in the bar, your own timers, and a daily count of intervals and productive time. The built-in intervals come from research: Pomodoro 25/5 (fixed breaks gave students a better mood and the same work in less time, Biwer et al. 2023), 52/17 (the rhythm of DeskTime's most productive tenth of users, 2014) and Ultradian 90/20 (Kleitman's 90-minute rest-activity cycle; Ericsson's expert practice sessions, 1993). Studies agree that regular breaks help; none shows one exact number beats the others.",
+  "description": "An act and rest timer for the Omarchy bar, with a countdown in the bar, your own timers, and a daily count of intervals and productive time. The built-in intervals come from research: Pomodoro 25/5 (fixed breaks gave students a better mood and the same work in less time, Biwer et al. 2023), 52/17 (the rhythm of DeskTime's most productive tenth of users, 2014) and Ultradian 90/20 (Kleitman's 90-minute rest-activity cycle; Ericsson's expert practice sessions, 1993). Studies agree that regular breaks help; none shows one exact number beats the others.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Productivity timer",
-    "description": "Work and rest intervals from research (Pomodoro 25/5, 52/17, Ultradian 90/20) or your own, with a countdown in the bar and daily statistics.",
+    "description": "Act and rest intervals from research (Pomodoro 25/5, 52/17, Ultradian 90/20) or your own, with a countdown in the bar and daily statistics.",
     "category": "Time",
     "aliases": [
       "pomodoro",
@@ -45,7 +45,7 @@
       {
         "key": "notify",
         "type": "boolean",
-        "label": "Show a notification when work ends and when rest ends",
+        "label": "Show a notification when act ends and when rest ends",
         "defaultValue": true
       },
       {

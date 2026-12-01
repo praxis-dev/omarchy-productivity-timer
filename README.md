@@ -1,6 +1,6 @@
 # Productivity timer for Omarchy
 
-A work and rest timer in the Omarchy bar. Pick an interval, or line up a
+An act and rest timer in the Omarchy bar. Pick an interval, or line up a
 session of several, of different kinds if you like. The countdown runs beside
 the icon, a notification tells you when to rest and when the rest is over, and
 the panel keeps a daily count of intervals and productive time.
@@ -22,7 +22,7 @@ the others. Details and sources are under [Timers](#timers) and
 
 ## Timers
 
-| Timer | Work | Rest | Where it comes from |
+| Timer | Act | Rest | Where it comes from |
 |-------|------|------|---------------------|
 | Pomodoro | 25 min | 5 min | Francesco Cirillo's technique. In a study of students over one day of real study, fixed breaks (24 minutes of work, 6 of rest) gave a better mood and the same work done in less time than breaks the students chose themselves (Biwer et al., 2023). |
 | 52 / 17 | 52 min | 17 min | DeskTime's 2014 analysis of its own time-tracking data: the most productive tenth of users worked about 52 minutes and then broke for about 17. DeskTime's later repeats gave other numbers (112 / 26 in 2021, 75 / 33 in 2025). |
@@ -32,7 +32,7 @@ What the research supports firmly is that regular breaks help wellbeing and,
 less strongly, performance (Albulescu et al., 2022, a meta-analysis of
 micro-breaks). No study shows that one of these exact numbers beats the
 others, so pick the one you keep to. You can add up to 20 timers of your own
-in the panel: a name, minutes of work, minutes of rest (0 for none).
+in the panel: a name, minutes of act, minutes of rest (0 for none).
 
 ## Sessions
 
@@ -51,16 +51,16 @@ planned it starts that one timer at once, otherwise it adds one to the session.
 
 ## What is counted
 
-- One interval is one work period that ran to its end.
-- Productive time is the work plus the rest of every interval.
-- Work or rest you cut short, by stopping, skipping or starting another
+- One interval is one act period that ran to its end.
+- Productive time is the act plus the rest of every interval.
+- Act or rest you cut short, by stopping, skipping or starting another
   timer, counts for the time you actually spent, rounded to the minute. It
   adds to the day's productive time and not to its intervals. Paused time is
   never counted.
 - The panel shows today and the six days before. About 400 days are kept in
   `~/.local/state/omarchy-productivity-timer/state.json`; nothing leaves your
   machine.
-- If the machine sleeps during work, the timer is paused at the moment it
+- If the machine sleeps during act, the timer is paused at the moment it
   fell asleep. Rest keeps running through sleep.
 - A shell restart or a plugin update does not interrupt a running timer or
   session.
@@ -113,7 +113,7 @@ In the bar's widget settings, or with `omarchy bar set praxis-dev.productivity-t
 | `showCountdown` | `true` | Show the countdown in the bar while a timer runs |
 | `repeat` | `false` | With nothing left in the session, start the same interval again when the rest ends |
 | `hour24` | unset | 24-hour time for when a session ends; unset follows the language |
-| `notify` | `true` | Show a notification when work ends and when rest ends |
+| `notify` | `true` | Show a notification when act ends and when rest ends |
 | `custom` | none | Your own timers, written by the panel: `[{"name": "Deep work", "work": 45, "rest": 15}]` |
 
 ## Remove
