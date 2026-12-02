@@ -964,17 +964,43 @@ Panel {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            // An opened day slides open and the one before it slides shut,
+            // while the window scrolls to where it will rest, all in one
+            // time and one curve so the three stay in step.
+            readonly property int slideTime: Style.duration(180)
+
             // Brings an opened day to where all of it shows, or to the top
-            // when it is longer than the window.
+            // when it is longer than the window. Worked out from where the
+            // rows will be once the slide is over: one day open, the rest shut.
             function reveal(item) {
-              var top = item.y
-              var bottom = item.y + item.height
-              var most = Math.max(0, contentHeight - height)
-              if (bottom - contentY > height) contentY = Math.min(top, Math.max(0, bottom - height))
-              if (top < contentY) contentY = top
-              contentY = Math.max(0, Math.min(contentY, most))
+              var step = daysWindow.rowHeight + daysColumn.spacing
+              var top = item.index * step
+              var bottom = top + daysWindow.rowHeight + item.detailTarget
+              var most = Math.max(0, widget.days.length * step - daysColumn.spacing + item.detailTarget - height)
+              var to = contentY
+              if (bottom - to > height) to = Math.min(top, Math.max(0, bottom - height))
+              if (top < to) to = top
+              to = Math.max(0, Math.min(to, most))
+              scrollSlide.stop()
+              if (to === contentY) return
+              scrollSlide.from = contentY
+              scrollSlide.to = to
+              scrollSlide.start()
             }
-            onContentHeightChanged: contentY = Math.max(0, Math.min(contentY, Math.max(0, contentHeight - height)))
+            function keepInside() {
+              if (scrollSlide.running) return
+              contentY = Math.max(0, Math.min(contentY, Math.max(0, contentHeight - height)))
+            }
+            onContentHeightChanged: keepInside()
+
+            NumberAnimation {
+              id: scrollSlide
+              target: daysView
+              property: "contentY"
+              duration: daysView.slideTime
+              easing.type: Easing.OutCubic
+              onStopped: daysView.keepInside()
+            }
 
             Column {
               id: daysColumn
@@ -992,10 +1018,12 @@ Panel {
                   readonly property bool empty: modelData.intervals === 0
                   readonly property bool hasTime: modelData.total > 0
                   readonly property bool expanded: hasTime && widget.openDay === modelData.key
+                  // The height the list of intervals takes when open,
+                  // with the gap above it.
+                  readonly property real detailTarget: expanded ? dayDetail.implicitHeight + Style.space(4) : 0
                   onExpandedChanged: if (expanded) Qt.callLater(daysView.reveal, dayRow)
 
                   width: parent.width
-                  spacing: Style.space(4)
 
                   Item {
                     width: parent.width
@@ -1073,29 +1101,83 @@ Panel {
                   }
 
                   // The intervals of the day: when each ran and what was counted.
-                  Column {
-                    visible: dayRow.expanded
+                  // It slides open and shut; the rows stay until it is shut.
+                  Item {
+                    id: dayReveal
                     width: parent.width
-                    spacing: Style.space(3)
+                    height: dayRow.detailTarget
+                    visible: height > 0
+                    clip: true
+                    Behavior on height {
+                      NumberAnimation { duration: daysView.slideTime; easing.type: Easing.OutCubic }
+                    }
 
-                    Repeater {
-                      model: dayRow.expanded ? dayRow.modelData.log : []
+                    Column {
+                      id: dayDetail
+                      y: Style.space(4)
+                      width: parent.width
+                      spacing: Style.space(3)
+
+                      Repeater {
+                        model: dayRow.expanded || dayReveal.height > 0 ? dayRow.modelData.log : []
+
+                        Item {
+                          id: entryRow
+                          required property var modelData
+                          width: parent.width
+                          implicitHeight: entryTime.implicitHeight
+                          height: implicitHeight
+                          // One cut short is dimmer: its minutes count, the interval does not.
+                          opacity: modelData.done ? 1.0 : 0.6
+
+                          Text {
+                            id: entryTime
+                            textFormat: Text.PlainText
+                            anchors.left: parent.left
+                            anchors.leftMargin: Style.space(12)
+                            text: widget.entryTimes(entryRow.modelData)
+                            color: widget.dim
+                            font.family: widget.fontFamily
+                            font.pixelSize: Style.font.bodySmall
+                          }
+
+                          Text {
+                            textFormat: Text.PlainText
+                            anchors.left: entryTime.right
+                            anchors.leftMargin: Style.space(12)
+                            anchors.right: entrySpecText.left
+                            anchors.rightMargin: Style.space(8)
+                            text: widget.rowName(entryRow.modelData)
+                            color: widget.foreground
+                            font.family: widget.fontFamily
+                            font.pixelSize: Style.font.bodySmall
+                            elide: Text.ElideRight
+                          }
+
+                          Text {
+                            id: entrySpecText
+                            textFormat: Text.PlainText
+                            anchors.right: parent.right
+                            text: widget.entrySpec(entryRow.modelData)
+                            color: widget.foreground
+                            font.family: widget.fontFamily
+                            font.pixelSize: Style.font.bodySmall
+                          }
+                        }
+                      }
 
                       Item {
-                        id: entryRow
-                        required property var modelData
+                        visible: dayRow.modelData.unlisted >= 30
                         width: parent.width
-                        implicitHeight: entryTime.implicitHeight
+                        implicitHeight: unlistedText.implicitHeight
                         height: implicitHeight
-                        // One cut short is dimmer: its minutes count, the interval does not.
-                        opacity: modelData.done ? 1.0 : 0.6
 
                         Text {
-                          id: entryTime
+                          id: unlistedText
                           textFormat: Text.PlainText
                           anchors.left: parent.left
                           anchors.leftMargin: Style.space(12)
-                          text: widget.entryTimes(entryRow.modelData)
+                          text: strings.t("days.unlisted")
                           color: widget.dim
                           font.family: widget.fontFamily
                           font.pixelSize: Style.font.bodySmall
@@ -1103,53 +1185,12 @@ Panel {
 
                         Text {
                           textFormat: Text.PlainText
-                          anchors.left: entryTime.right
-                          anchors.leftMargin: Style.space(12)
-                          anchors.right: entrySpecText.left
-                          anchors.rightMargin: Style.space(8)
-                          text: widget.rowName(entryRow.modelData)
-                          color: widget.foreground
-                          font.family: widget.fontFamily
-                          font.pixelSize: Style.font.bodySmall
-                          elide: Text.ElideRight
-                        }
-
-                        Text {
-                          id: entrySpecText
-                          textFormat: Text.PlainText
                           anchors.right: parent.right
-                          text: widget.entrySpec(entryRow.modelData)
-                          color: widget.foreground
+                          text: widget.durationText(dayRow.modelData.unlisted)
+                          color: widget.dim
                           font.family: widget.fontFamily
                           font.pixelSize: Style.font.bodySmall
                         }
-                      }
-                    }
-
-                    Item {
-                      visible: dayRow.modelData.unlisted >= 30
-                      width: parent.width
-                      implicitHeight: unlistedText.implicitHeight
-                      height: implicitHeight
-
-                      Text {
-                        id: unlistedText
-                        textFormat: Text.PlainText
-                        anchors.left: parent.left
-                        anchors.leftMargin: Style.space(12)
-                        text: strings.t("days.unlisted")
-                        color: widget.dim
-                        font.family: widget.fontFamily
-                        font.pixelSize: Style.font.bodySmall
-                      }
-
-                      Text {
-                        textFormat: Text.PlainText
-                        anchors.right: parent.right
-                        text: widget.durationText(dayRow.modelData.unlisted)
-                        color: widget.dim
-                        font.family: widget.fontFamily
-                        font.pixelSize: Style.font.bodySmall
                       }
                     }
                   }
