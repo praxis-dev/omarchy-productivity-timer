@@ -82,6 +82,8 @@ Panel {
 
   // The day whose intervals are listed under it, one at a time; "" for none.
   property string openDay: ""
+  // Whether the pointer is on the icon that explains the counting.
+  property bool aboutShown: false
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -490,6 +492,32 @@ Panel {
         else if (text === "c") widget.clearQueue()
       }
 
+      // The explanation behind the icon in the header. It is drawn in the
+      // panel, over the rows under the header, so it cannot land off the panel.
+      Rectangle {
+        z: 10
+        visible: widget.aboutShown
+        anchors.right: parent.right
+        y: hero.height + Style.space(4)
+        width: Math.min(parent.width, Style.space(340))
+        height: aboutText.implicitHeight
+        color: Commons.Color.tooltip.background
+        border.width: 1
+        border.color: Commons.Color.tooltip.border
+
+        Text {
+          id: aboutText
+          textFormat: Text.PlainText
+          width: parent.width
+          padding: Style.space(10)
+          text: strings.t("days.about")
+          color: Commons.Color.tooltip.text
+          font.family: widget.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+        }
+      }
+
       Column {
         id: column
         width: parent.width
@@ -503,6 +531,31 @@ Panel {
           foreground: widget.foreground
           fontFamily: widget.fontFamily
           iconOpacity: widget.paused ? 0.5 : 1.0
+          // How the time is counted, shown while the pointer is on the icon.
+          trailingControl: Component {
+            Item {
+              width: aboutIcon.implicitWidth + Style.space(12)
+              height: aboutIcon.implicitHeight + Style.space(12)
+
+              Text {
+                id: aboutIcon
+                textFormat: Text.PlainText
+                anchors.centerIn: parent
+                text: widget.iconInfo
+                color: widget.foreground
+                opacity: aboutMouse.containsMouse ? 1.0 : 0.6
+                font.family: widget.fontFamily
+                font.pixelSize: Style.font.icon
+              }
+
+              MouseArea {
+                id: aboutMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onContainsMouseChanged: widget.aboutShown = containsMouse
+              }
+            }
+          }
           iconComponent: Component {
             Text {
               textFormat: Text.PlainText
@@ -1116,16 +1169,6 @@ Panel {
             color: widget.foreground
             opacity: 0.35
           }
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          width: parent.width
-          text: strings.t("days.about")
-          color: widget.dim
-          font.family: widget.fontFamily
-          font.pixelSize: Style.font.caption
-          wrapMode: Text.WordWrap
         }
       }
     }

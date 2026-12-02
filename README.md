@@ -64,7 +64,8 @@ planned it starts that one timer at once, otherwise it adds one to the session.
 - The panel shows today and the six days before. Click a day to list its
   intervals under it: when each ran, and the act and rest counted for it.
   The list of days keeps its height and scrolls. One you cut short is
-  dimmed. Every day is kept, with no
+  dimmed. The **i** in the panel's header shows these rules while the pointer
+  is on it. Every day is kept, with no
   limit, in `~/.local/state/omarchy-productivity-timer/state.json`; nothing
   leaves your machine.
 - If the machine sleeps during act, the timer is paused at the moment it
