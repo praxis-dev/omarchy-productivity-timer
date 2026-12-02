@@ -32,7 +32,8 @@ What the research supports firmly is that regular breaks help wellbeing and,
 less strongly, performance (Albulescu et al., 2022, a meta-analysis of
 micro-breaks). No study shows that one of these exact numbers beats the
 others, so pick the one you keep to. You can add up to 20 timers of your own
-in the panel: a name, minutes of act, minutes of rest (0 for none).
+in the panel: click **Your own timer** to open its form, then give a name,
+minutes of act, minutes of rest (0 for none).
 
 The **i** beside a built-in timer opens the one article that best supports the
 method: Biwer et al. for Pomodoro, DeskTime's analysis for 52 / 17, Kleitman
@@ -68,6 +69,11 @@ planned it starts that one timer at once, otherwise it adds one to the session.
   is on it. Every day is kept, with no
   limit, in `~/.local/state/omarchy-productivity-timer/state.json`; nothing
   leaves your machine.
+- Time you spent without the timer can be typed in: click **Add time by
+  hand**, give the minutes of act and rest, and a name if you like. It counts
+  as one interval, on today or on the day you have open in the list, and its
+  line says "by hand" where the others have their times. A day takes no more
+  than 24 hours. A typed-in line cannot be removed in the panel.
 - If the machine sleeps during act, the timer is paused at the moment it
   fell asleep. Rest keeps running through sleep.
 - A shell restart or a plugin update does not interrupt a running timer or
@@ -92,8 +98,8 @@ omarchy bar move praxis-dev.productivity-timer --section centerEnd --index 0
 - In the panel: Up/Down or j/k choose a timer; Right/Left, l/h or +/- change
   its count; Enter begins the planned session, or starts the chosen timer when
   nothing is planned; `p` pauses, `>` skips to the next interval, `s` stops,
-  `c` empties the session, `n` goes to the name field, `x` removes one of your
-  own timers.
+  `c` empties the session, `n` opens the form for a timer of your own, `m` the
+  form for time typed in, `x` removes one of your own timers.
 
 A timer is named by its preset id (`pomodoro`, `desktime`, `ultradian`) or by
 the name you gave your own.
@@ -110,6 +116,7 @@ omarchy-shell praxis-dev.productivity-timer resume
 omarchy-shell praxis-dev.productivity-timer stop             # end the session
 omarchy-shell praxis-dev.productivity-timer state            # as JSON
 omarchy-shell praxis-dev.productivity-timer day 2026-12-01   # list that day's intervals in the panel
+omarchy-shell praxis-dev.productivity-timer form manual      # open a form in the panel: own or manual; any other word shuts both
 omarchy-shell praxis-dev.productivity-timer toggle           # the panel
 ```
 

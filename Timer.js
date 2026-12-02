@@ -157,7 +157,9 @@ function parseTimer(value) {
 
 // One line of the log: an interval as it was accounted. `at` and `end` are
 // when it began and when time was last added to it; `work` and `rest` are the
-// seconds counted; `done` says whether it counted as an interval.
+// seconds counted; `done` says whether it counted as an interval. `manual` is
+// there, and true, on a line the user typed in: its `at` and `end` are the
+// moment it was typed, not when the time was spent.
 function parseEntry(value) {
   if (!value || typeof value !== "object") return null
   var at = Number(value.at)
@@ -167,7 +169,7 @@ function parseEntry(value) {
   if (!isFinite(at) || at <= 0 || work === null || rest === null) return null
   var preset = ""
   for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value.preset) preset = PRESETS[i].id
-  return {
+  var entry = {
     at: at,
     end: isFinite(end) && end >= at ? end : at,
     preset: preset,
@@ -176,6 +178,8 @@ function parseEntry(value) {
     rest: rest,
     done: value.done === true
   }
+  if (value.manual === true) entry.manual = true
+  return entry
 }
 
 function parseLog(value) {
@@ -254,12 +258,35 @@ function addToDay(store, key, timer, at, intervals, work, rest) {
     if (!(timer.startedAt > 0)) timer.startedAt = at - (work + rest) * 1000
     entry = { at: timer.startedAt, end: timer.startedAt, preset: timer.preset,
       name: timer.preset === "" ? timer.name : "", work: 0, rest: 0, done: false }
+    if (timer.manual === true) entry.manual = true
     list.push(entry)
   }
   entry.work += work
   entry.rest += rest
   if (intervals > 0) entry.done = true
   if (at > entry.end) entry.end = at
+}
+
+// Time the user typed in, for an interval done without the timer: one
+// interval of `work` and `rest` minutes on the day `key`, today or before. The
+// name may be empty. The store comes back as it was when the minutes are out
+// of range, the day is in the future, or the day would hold more than 24 hours.
+function addManual(store, key, name, work, rest, now) {
+  var workMin = wholeNumber(work, 1, MAX_WORK)
+  var restMin = wholeNumber(rest, 0, MAX_REST)
+  if (workMin === null || restMin === null) return store
+  if (!validDayKey(String(key)) || String(key) > dayKey(now)) return store
+  var day = store.days[key] || { intervals: 0, work: 0, rest: 0 }
+  if (day.work + day.rest + (workMin + restMin) * 60 > 86400) return store
+  var next = copy(store)
+  // The line is found by its start time, so it must not share one.
+  var at = now
+  var list = next.log[key] || []
+  for (var i = 0; i < list.length; i++) if (list[i].at === at) { at += 1; i = -1 }
+  if (next.timer && next.timer.startedAt === at) at += 1
+  addToDay(next, String(key), { startedAt: at, preset: "", name: cleanName(name), manual: true },
+    at, 1, workMin * 60, restMin * 60)
+  return next
 }
 
 // ---- the timer
@@ -528,6 +555,7 @@ if (typeof module !== "undefined") {
     pause: pause,
     resume: resume,
     stop: stop,
+    addManual: addManual,
     advance: advance,
     pauseAfterSleep: pauseAfterSleep,
     recentDays: recentDays,

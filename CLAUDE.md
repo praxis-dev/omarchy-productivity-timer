@@ -31,6 +31,14 @@ preview image.
 - The days are in a window of one height (the seven rows) that scrolls. A
   click on a day lists its intervals under it, one day at a time; opening a
   day must not change the height of the panel.
+- Time typed in goes through `Model.addManual`: one interval on the open day
+  or today, its log line marked `manual` (the field is absent on every other
+  line). It refuses a day past 24 hours, because `parseStore` drops a day
+  whose totals are out of range.
+- The two forms under the timers (own timer, time typed in) are shut until
+  their heading is clicked, one open at a time (`openForm`), and slide like a
+  day's intervals. The components declared in `Panel.qml` take everything
+  they show as properties.
 - The session is `store.queue`, in the order the user added to it. The same
   queue is the plan while nothing runs. An empty queue is left out of the file.
 - The bar and the panel show one icon in work and in rest; the phase is in the

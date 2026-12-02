@@ -48,5 +48,10 @@
   "plan.running": "Next: %1",
   "plan.repeat": "%1 ×%2",
   "plan.total": "%1 · until %2",
-  "notify.started": "%1 has started."
+  "notify.started": "%1 has started.",
+  "section.manual": "Add time by hand",
+  "field.what": "What it was (optional)",
+  "action.record": "Add to the day",
+  "manual.note": "Counts as one interval on: %1. To add to another day, open it in the list below.",
+  "days.manual": "by hand"
 }

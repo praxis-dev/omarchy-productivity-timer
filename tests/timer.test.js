@@ -464,3 +464,43 @@ test("a broken log in the file is dropped without touching the days", () => {
   assert.deepStrictEqual(s.log, { [DAY]: [
     { at: NOON, end: NOON, preset: "pomodoro", name: "", work: 1500, rest: 0, done: true }] })
 })
+
+test("time typed in counts as one interval on its day, marked as typed", () => {
+  const s = T.addManual(T.emptyStore(), DAY, " Reading ", 45, 10, NOON)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 1, work: 2700, rest: 600 })
+  assert.deepStrictEqual(s.log[DAY], [{ at: NOON, end: NOON, preset: "", name: "Reading", work: 2700, rest: 600, done: true, manual: true }])
+  assert.deepStrictEqual(T.parseStore(T.serialise(s)), s)
+  assert.strictEqual(T.recentDays(s, NOON, 1)[0].unlisted, 0)
+})
+
+test("time typed in goes to an earlier day, without a name, and twice in one moment makes two lines", () => {
+  const before = T.dayKey(NOON - 2 * 24 * 60 * MIN)
+  let s = T.addManual(T.emptyStore(), before, "", 30, 0, NOON)
+  s = T.addManual(s, before, "", 20, 5, NOON)
+  assert.deepStrictEqual(s.days[before], { intervals: 2, work: 3000, rest: 300 })
+  assert.deepStrictEqual(s.log[before].map(e => [e.work, e.rest, e.manual]), [[1800, 0, true], [1200, 300, true]])
+  assert.strictEqual(s.days[DAY], undefined)
+})
+
+test("time typed in is refused out of range, for a day to come, and past 24 hours in a day", () => {
+  const empty = T.emptyStore()
+  assert.strictEqual(T.addManual(empty, DAY, "x", 0, 5, NOON), empty)
+  assert.strictEqual(T.addManual(empty, DAY, "x", T.MAX_WORK + 1, 5, NOON), empty)
+  assert.strictEqual(T.addManual(empty, DAY, "x", 30, -1, NOON), empty)
+  assert.strictEqual(T.addManual(empty, "yesterday", "x", 30, 5, NOON), empty)
+  assert.strictEqual(T.addManual(empty, T.dayKey(NOON + 24 * 60 * MIN), "x", 30, 5, NOON), empty)
+  let s = empty
+  for (let i = 0; i < 10; i++) s = T.addManual(s, DAY, "x", 600, 0, NOON)
+  assert.strictEqual(s.days[DAY].work, 72000)
+  assert.strictEqual(s.days[DAY].intervals, 2)
+  assert.deepStrictEqual(T.parseStore(T.serialise(s)).days[DAY], s.days[DAY])
+})
+
+test("time typed in leaves a running timer and its line alone", () => {
+  let s = T.start(T.emptyStore(), pomodoro, NOON)
+  s = T.addManual(s, DAY, "x", 30, 0, NOON)
+  assert.strictEqual(s.timer.endsAt, NOON + 25 * MIN)
+  s = run(s, NOON + 25 * MIN).store
+  assert.deepStrictEqual(s.log[DAY].map(e => [e.at, e.work, !!e.manual]), [[NOON + 1, 1800, true], [NOON, 1500, false]])
+  assert.deepStrictEqual(s.days[DAY], { intervals: 2, work: 3300, rest: 0 })
+})

@@ -82,6 +82,14 @@ Panel {
 
   // The day whose intervals are listed under it, one at a time; "" for none.
   property string openDay: ""
+  // The form that is open under the timers, one at a time: "own" for a timer
+  // of the user's own, "manual" for time typed in; "" for none.
+  property string openForm: ""
+  // The day typed-in time goes to: the one open in the list, else today.
+  readonly property string manualDay: {
+    for (var i = 0; i < days.length; i++) if (days[i].key === openDay) return openDay
+    return days[0].key
+  }
   // Whether the pointer is on the icon that explains the counting.
   property bool aboutShown: false
 
@@ -161,9 +169,15 @@ Panel {
   }
 
   function entryTimes(entry) {
+    if (entry.manual) return strings.t("days.manual")
     var format = hour24 ? "HH:mm" : "h:mm AP"
     return new Date(entry.at).toLocaleTimeString(formatLocale, format) + "\u2013"
       + new Date(entry.end).toLocaleTimeString(formatLocale, format)
+  }
+
+  function dayLabel(day, today) {
+    return today ? strings.t("days.today")
+      : new Date(day.ms).toLocaleDateString(formatLocale, "ddd d MMM")
   }
 
   function durationText(seconds) {
@@ -263,6 +277,17 @@ Panel {
     persistSettings({ custom: next.length > 0 ? next : undefined })
   }
 
+  // Time typed in for an interval done without the timer. The day it went to
+  // is opened in the list, so the new line is seen.
+  function addManual(name, work, rest) {
+    var key = manualDay
+    var next = Model.addManual(store, key, name, work, rest, Date.now())
+    if (next === store || !loaded) return false
+    commit(next)
+    openDay = key
+    return true
+  }
+
   // Written straight back to this widget's shell.json entry, like the clock's.
   // An undefined value removes its key.
   function persistSettings(values) {
@@ -360,6 +385,8 @@ Panel {
     function stop(): string { widget.stop(); return "stopped" }
     // Lists the intervals of a day (2026-12-01) in the panel; any other word closes the list.
     function day(key: string): void { widget.openDay = key }
+    // Opens a form in the panel: own (a timer of your own) or manual (time typed in); any other word shuts both.
+    function form(name: string): void { widget.openForm = name === "own" || name === "manual" ? name : "" }
     // The session: add or take out an interval, begin the planned ones, go to the next.
     function add(name: string): string {
       var index = widget.namedRow(name)
@@ -413,6 +440,176 @@ Panel {
     text: widget.longestSpec
   }
 
+  // The heading of a form that is shut until it is clicked.
+  component FoldHeader: Item {
+    id: fold
+    property string text: ""
+    property bool expanded: false
+    property string iconOpen: ""
+    property string iconClosed: ""
+    property color foreground: Commons.Color.foreground
+    property string fontFamily: Style.font.family
+    signal clicked()
+
+    implicitHeight: foldTitle.implicitHeight
+    height: implicitHeight
+
+    Rectangle {
+      anchors.fill: parent
+      anchors.topMargin: -Style.space(3)
+      anchors.bottomMargin: -Style.space(3)
+      visible: foldMouse.containsMouse
+      color: fold.foreground
+      opacity: 0.08
+    }
+
+    MouseArea {
+      id: foldMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: fold.clicked()
+    }
+
+    PanelSectionHeader {
+      id: foldTitle
+      anchors.left: parent.left
+      text: fold.text
+      foreground: fold.foreground
+      fontFamily: fold.fontFamily
+    }
+
+    Text {
+      textFormat: Text.PlainText
+      anchors.left: foldTitle.right
+      anchors.leftMargin: Style.space(6)
+      anchors.baseline: foldTitle.baseline
+      text: fold.expanded ? fold.iconOpen : fold.iconClosed
+      color: foldTitle.color
+      font.family: fold.fontFamily
+      font.pixelSize: Style.font.body
+    }
+  }
+
+  // A form that slides open and shut under its heading, in the time and the
+  // curve a day's intervals do. The gap above it is part of the slide.
+  component Fold: Item {
+    id: slide
+    property bool expanded: false
+    default property alias content: slideBody.data
+    readonly property real target: expanded ? slideBody.implicitHeight + Style.space(10) : 0
+
+    height: target
+    visible: expanded || height > 0
+    // Only while it moves: a field's focus border must not be cut after.
+    clip: height !== target
+    Behavior on height {
+      NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic }
+    }
+
+    Column {
+      id: slideBody
+      y: Style.space(10)
+      width: parent.width
+      spacing: Style.space(6)
+    }
+  }
+
+  // A name, minutes of act and of rest, and the button that takes them.
+  component EntryForm: Item {
+    id: form
+    property string nameLabel: ""
+    property string workLabel: ""
+    property string restLabel: ""
+    property string addIcon: ""
+    property string addTip: ""
+    property bool nameNeeded: true
+    property bool canAdd: true
+    property color foreground: Commons.Color.foreground
+    property color dim: Qt.darker(foreground, 1.4)
+    property string fontFamily: Style.font.family
+    readonly property bool editing: nameField.activeFocus || workField.field.activeFocus || restField.field.activeFocus
+    readonly property bool complete: canAdd && (!nameNeeded || nameField.text.trim() !== "")
+    readonly property int numberWidth: Style.space(84)
+    signal submitted(string name, int work, int rest)
+    signal escaped()
+
+    function focusName() { nameField.forceActiveFocus() }
+    function clearName() { nameField.text = "" }
+    function submit() { if (complete) submitted(nameField.text, workField.field.value, restField.field.value) }
+
+    implicitHeight: formRow.implicitHeight
+    height: implicitHeight
+    // Escape in a field hands the keys back to the panel instead of closing it.
+    Keys.onEscapePressed: form.escaped()
+
+    Row {
+      id: formRow
+      width: parent.width
+      spacing: Style.spacing.controlGap
+
+      Column {
+        width: parent.width - 2 * (form.numberWidth + formRow.spacing) - (add.width + formRow.spacing)
+        spacing: Style.spacing.md
+
+        Text {
+          textFormat: Text.PlainText
+          text: form.nameLabel
+          color: form.dim
+          font.family: form.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        TextField {
+          id: nameField
+          width: parent.width
+          height: workField.field.height
+          foreground: form.foreground
+          font.family: form.fontFamily
+          maximumLength: Model.MAX_NAME
+          verticalPadding: 0
+          verticalAlignment: TextInput.AlignVCenter
+          onAccepted: form.submit()
+        }
+      }
+
+      NumberField {
+        id: workField
+        label: form.workLabel
+        fieldWidth: form.numberWidth
+        foreground: form.foreground
+        fontFamily: form.fontFamily
+        from: 1
+        to: Model.MAX_WORK
+        value: 45
+      }
+
+      NumberField {
+        id: restField
+        label: form.restLabel
+        fieldWidth: form.numberWidth
+        foreground: form.foreground
+        fontFamily: form.fontFamily
+        from: 0
+        to: Model.MAX_REST
+        value: 10
+      }
+
+      PanelActionButton {
+        id: add
+        anchors.bottom: parent.bottom
+        size: workField.field.height
+        bordered: true
+        enabled: form.complete
+        iconText: form.addIcon
+        tooltipText: form.addTip
+        foreground: form.foreground
+        fontFamily: form.fontFamily
+        onClicked: form.submit()
+      }
+    }
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
@@ -455,7 +652,13 @@ Panel {
       readonly property int rowCount: widget.rows.length
       onRowCountChanged: cursor = Math.max(0, Math.min(cursor, rowCount - 1))
 
-      blocked: nameField.activeFocus || workField.field.activeFocus || restField.field.activeFocus
+      blocked: ownForm.editing || manualForm.editing
+
+      // A click on a form's heading: opens it, shutting the other, or shuts it.
+      function toggleForm(name) {
+        widget.openForm = widget.openForm === name ? "" : name
+        keys.forceActiveFocus()
+      }
 
       // Enter: begins the planned session, or acts as a click on the row.
       function activateCursor() {
@@ -463,11 +666,6 @@ Panel {
         else widget.activateRow(cursor)
       }
 
-      function addFromForm() {
-        if (!widget.addCustom(nameField.text, workField.field.value, restField.field.value)) return
-        nameField.text = ""
-        keys.forceActiveFocus()
-      }
 
       onMoveRequested: function(dx, dy) {
         if (dy !== 0 && rowCount > 0) cursor = (cursor + dy + rowCount) % rowCount
@@ -485,7 +683,8 @@ Panel {
         if (modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
         if (text === "p" && widget.running) widget.togglePause()
         else if (text === "s" && widget.running) widget.stop()
-        else if (text === "n") nameField.forceActiveFocus()
+        else if (text === "n") { widget.openForm = "own"; ownForm.focusName() }
+        else if (text === "m") { widget.openForm = "manual"; manualForm.focusName() }
         else if (text === "+" || text === "=") widget.addRow(cursor)
         else if (text === "-") widget.removeRow(cursor)
         else if (text === ">" && widget.running) widget.skip()
@@ -851,85 +1050,98 @@ Panel {
           }
         }
 
-        PanelSectionHeader {
-          text: strings.t("section.own")
-          foreground: widget.foreground
-          fontFamily: widget.fontFamily
+        PanelSeparator { foreground: widget.foreground }
+
+        // Two forms, shut until their heading is clicked, one open at a time.
+        Column {
+          width: parent.width
+
+          FoldHeader {
+            width: parent.width
+            text: strings.t("section.own")
+            expanded: widget.openForm === "own"
+            iconOpen: widget.iconOpen
+            iconClosed: widget.iconClosed
+            foreground: widget.foreground
+            fontFamily: widget.fontFamily
+            onClicked: keys.toggleForm("own")
+          }
+
+          Fold {
+            width: parent.width
+            expanded: widget.openForm === "own"
+
+            EntryForm {
+              id: ownForm
+              width: parent.width
+              nameLabel: strings.t("field.name")
+              workLabel: strings.t("field.work")
+              restLabel: strings.t("field.rest")
+              addIcon: widget.iconPlus
+              addTip: strings.t("action.add")
+              canAdd: widget.custom.length < Model.MAX_CUSTOM
+              foreground: widget.foreground
+              dim: widget.dim
+              fontFamily: widget.fontFamily
+              onEscaped: keys.forceActiveFocus()
+              onSubmitted: function(name, work, rest) {
+                if (!widget.addCustom(name, work, rest)) return
+                clearName()
+                keys.forceActiveFocus()
+              }
+            }
+          }
         }
 
-        // Escape in a field hands the keys back to the panel instead of closing it.
-        Item {
-          id: form
+        Column {
           width: parent.width
-          implicitHeight: formRow.implicitHeight
-          height: implicitHeight
-          Keys.onEscapePressed: keys.forceActiveFocus()
 
-          readonly property int numberWidth: Style.space(84)
-
-          Row {
-            id: formRow
+          FoldHeader {
             width: parent.width
-            spacing: Style.spacing.controlGap
+            text: strings.t("section.manual")
+            expanded: widget.openForm === "manual"
+            iconOpen: widget.iconOpen
+            iconClosed: widget.iconClosed
+            foreground: widget.foreground
+            fontFamily: widget.fontFamily
+            onClicked: keys.toggleForm("manual")
+          }
 
-            Column {
-              width: parent.width - 2 * (form.numberWidth + formRow.spacing) - (add.width + formRow.spacing)
-              spacing: Style.spacing.md
+          Fold {
+            width: parent.width
+            expanded: widget.openForm === "manual"
 
-              Text {
-                textFormat: Text.PlainText
-                text: strings.t("field.name")
-                color: widget.dim
-                font.family: widget.fontFamily
-                font.pixelSize: Style.font.bodySmall
+            EntryForm {
+              id: manualForm
+              width: parent.width
+              nameLabel: strings.t("field.what")
+              workLabel: strings.t("field.work")
+              restLabel: strings.t("field.rest")
+              addIcon: widget.iconPlus
+              addTip: strings.t("action.record")
+              nameNeeded: false
+              foreground: widget.foreground
+              dim: widget.dim
+              fontFamily: widget.fontFamily
+              onEscaped: keys.forceActiveFocus()
+              onSubmitted: function(name, work, rest) {
+                if (!widget.addManual(name, work, rest)) return
+                clearName()
+                keys.forceActiveFocus()
               }
-
-              TextField {
-                id: nameField
-                width: parent.width
-                height: workField.field.height
-                foreground: widget.foreground
-                font.family: widget.fontFamily
-                maximumLength: Model.MAX_NAME
-                verticalPadding: 0
-                verticalAlignment: TextInput.AlignVCenter
-                onAccepted: keys.addFromForm()
-              }
             }
 
-            NumberField {
-              id: workField
-              label: strings.t("field.work")
-              fieldWidth: form.numberWidth
-              foreground: widget.foreground
-              fontFamily: widget.fontFamily
-              from: 1
-              to: Model.MAX_WORK
-              value: 45
-            }
-
-            NumberField {
-              id: restField
-              label: strings.t("field.rest")
-              fieldWidth: form.numberWidth
-              foreground: widget.foreground
-              fontFamily: widget.fontFamily
-              from: 0
-              to: Model.MAX_REST
-              value: 10
-            }
-
-            PanelActionButton {
-              id: add
-              anchors.bottom: parent.bottom
-              size: workField.field.height
-              bordered: true
-              enabled: nameField.text.trim() !== "" && widget.custom.length < Model.MAX_CUSTOM
-              iconText: widget.iconPlus
-              tooltipText: strings.t("action.add")
-              foreground: widget.foreground
-              fontFamily: widget.fontFamily
-              onClicked: keys.addFromForm()
+            // Which day the time goes to, and how to pick another.
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              text: strings.t("manual.note").arg(widget.dayLabel(
+                widget.days.find(function(d) { return d.key === widget.manualDay }),
+                widget.manualDay === widget.days[0].key))
+              color: widget.dim
+              font.family: widget.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
             }
           }
         }
@@ -1054,8 +1266,7 @@ Panel {
                       textFormat: Text.PlainText
                       anchors.left: parent.left
                       anchors.verticalCenter: parent.verticalCenter
-                      text: dayRow.today ? strings.t("days.today")
-                        : new Date(dayRow.modelData.ms).toLocaleDateString(widget.formatLocale, "ddd d MMM")
+                      text: widget.dayLabel(dayRow.modelData, dayRow.today)
                       color: widget.foreground
                       font.family: widget.fontFamily
                       font.pixelSize: Style.font.body
