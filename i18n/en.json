@@ -25,7 +25,8 @@
   "field.work": "Act, min",
   "field.rest": "Rest, min",
   "days.today": "Today",
-  "days.about": "Productive time is the act plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval. Click a day to see its intervals; a dimmed one was cut short.",
+  "days.about": "Productive time is the act plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval. Click a day to list its intervals below; a dimmed one was cut short.",
+  "days.none": "Nothing counted on this day",
   "days.unlisted": "Counted before this list was kept",
   "intervals": {
     "one": "%1 interval",

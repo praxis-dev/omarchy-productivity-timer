@@ -28,6 +28,8 @@ preview image.
   and rest counted, whether it counted as an interval). It is kept for good
   like the days, and every change to a day goes through `addToDay`, which
   writes both. Days from before the log have totals only (`unlisted`).
+- The field with a day's intervals has one height and scrolls: choosing a
+  day must not change the height of the panel.
 - The session is `store.queue`, in the order the user added to it. The same
   queue is the plan while nothing runs. An empty queue is left out of the file.
 - The bar and the panel show one icon in work and in rest; the phase is in the
