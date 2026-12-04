@@ -548,6 +548,31 @@ Panel {
     function focusName() { nameField.forceActiveFocus() }
     function clearName() { nameField.text = "" }
     function submit() { if (complete) submitted(nameField.text, workField.field.value, restField.field.value) }
+    // A number field that takes the focus selects its number, so typing
+    // replaces it. Later, because the click that gave the focus places the
+    // cursor after this and would drop the selection.
+    function selectNumber(spin) {
+      Qt.callLater(function() { if (spin.contentItem.activeFocus) spin.contentItem.selectAll() })
+    }
+    // Enter in a number field adds, as it does in the name field. The typed
+    // text becomes the value first: the field itself takes it only on losing
+    // the focus.
+    function acceptNumber(spin) {
+      var typed = spin.valueFromText(spin.contentItem.text, spin.locale)
+      spin.value = Math.max(spin.from, Math.min(spin.to, isNaN(typed) ? spin.from : typed))
+      submit()
+    }
+
+    Connections {
+      target: workField.field.contentItem
+      function onActiveFocusChanged() { form.selectNumber(workField.field) }
+      function onAccepted() { form.acceptNumber(workField.field) }
+    }
+    Connections {
+      target: restField.field.contentItem
+      function onActiveFocusChanged() { form.selectNumber(restField.field) }
+      function onAccepted() { form.acceptNumber(restField.field) }
+    }
 
     implicitHeight: formRow.implicitHeight
     height: implicitHeight
