@@ -175,6 +175,17 @@ Panel {
       + new Date(entry.end).toLocaleTimeString(formatLocale, format)
   }
 
+  // The longest of the texts a day's lines give: every line takes its width
+  // as the column, so the times and the minutes start at one place in all.
+  function longestText(log, text) {
+    var longest = ""
+    for (var i = 0; i < log.length; i++) {
+      var one = text(log[i])
+      if (one.length > longest.length) longest = one
+    }
+    return longest
+  }
+
   function dayLabel(day, today) {
     return today ? strings.t("days.today")
       : new Date(day.ms).toLocaleDateString(formatLocale, "ddd d MMM")
@@ -1323,6 +1334,20 @@ Panel {
                       NumberAnimation { duration: daysView.slideTime; easing.type: Easing.OutCubic }
                     }
 
+                    TextMetrics {
+                      id: entryTimeMetrics
+                      font.family: widget.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                      text: widget.longestText(entryRows.model, widget.entryTimes)
+                    }
+
+                    TextMetrics {
+                      id: entrySpecMetrics
+                      font.family: widget.fontFamily
+                      font.pixelSize: Style.font.bodySmall
+                      text: widget.longestText(entryRows.model, widget.entrySpec)
+                    }
+
                     Column {
                       id: dayDetail
                       y: Style.space(4)
@@ -1330,6 +1355,7 @@ Panel {
                       spacing: Style.space(3)
 
                       Repeater {
+                        id: entryRows
                         model: dayRow.expanded || dayReveal.height > 0 ? dayRow.modelData.log : []
 
                         Item {
@@ -1346,6 +1372,7 @@ Panel {
                             textFormat: Text.PlainText
                             anchors.left: parent.left
                             anchors.leftMargin: Style.space(12)
+                            width: Math.ceil(entryTimeMetrics.advanceWidth)
                             text: widget.entryTimes(entryRow.modelData)
                             color: widget.dim
                             font.family: widget.fontFamily
@@ -1369,6 +1396,7 @@ Panel {
                             id: entrySpecText
                             textFormat: Text.PlainText
                             anchors.right: parent.right
+                            width: Math.ceil(entrySpecMetrics.advanceWidth)
                             text: widget.entrySpec(entryRow.modelData)
                             color: widget.foreground
                             font.family: widget.fontFamily
