@@ -164,11 +164,12 @@ Panel {
   }
 
   // "52 min act · 2 min rest" for a line of the log, from its seconds.
-  // No rest reads "00 min rest" here, so the line has the shape of the others.
+  // The rest has two digits here ("05 min rest", "00" for none), so every
+  // line has the shape of the others.
   function entrySpec(entry) {
     var work = Math.round(entry.work / 60), rest = Math.round(entry.rest / 60)
-    return rest > 0 ? rowSpec({ work: work, rest: rest })
-      : strings.t("spec").arg(Commons.I18n.formatNumber(work)).arg("00")
+    var shown = Commons.I18n.formatNumber(rest)
+    return strings.t("spec").arg(Commons.I18n.formatNumber(work)).arg(rest < 10 ? Commons.I18n.formatNumber(0) + shown : shown)
   }
 
   function entryTimes(entry) {
