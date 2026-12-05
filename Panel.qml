@@ -454,7 +454,7 @@ Panel {
     function start(name: string): string { return widget.startNamed(name) ? "started" : "unknown timer" }
     // A countdown of that many minutes, with no rest, in place of whatever runs.
     function countdown(minutes: int): string { return widget.startCountdown(minutes) ? "started" : "out of range" }
-    // The sound a phase ends with: ping, bell, chime, wood, glass; any other word for none. It is played once.
+    // The sound a phase ends with: ping, bell, chime, glass; any other word for none. It is played once.
     function sound(name: string): string { widget.chooseSound(name); return Model.soundId(name) || "none" }
     function pause(): string { widget.pause(); return widget.paused ? "paused" : "not running" }
     function resume(): string { widget.resume(); return widget.running ? "running" : "not running" }

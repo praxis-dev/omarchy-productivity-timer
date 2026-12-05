@@ -63,7 +63,6 @@
           "ping",
           "bell",
           "chime",
-          "wood",
           "glass"
         ],
         "defaultValue": "none"

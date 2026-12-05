@@ -51,7 +51,7 @@ end of the session. A countdown is not started again by the `repeat` setting.
 ## Sounds
 
 The end of act and the end of rest can each be marked with a sound, picked
-under **Sound at the end** in the panel: Ping, Bell, Chime, Wood or Glass,
+under **Sound at the end** in the panel: Ping, Bell, Chime or Glass,
 or none, which is the default. Picking one plays it. The sounds are
 short tones that fade in and away, made from sines by `tools/make-sounds.py`; none
 is sampled or downloaded. They play through `pw-play`, or `paplay` without it,
@@ -150,7 +150,7 @@ In the bar's widget settings, or with `omarchy bar set praxis-dev.productivity-t
 | `repeat` | `false` | With nothing left in the session, start the same interval again when the rest ends |
 | `hour24` | unset | 24-hour time for when a session ends; unset follows the language |
 | `notify` | `true` | Show a notification when act ends and when rest ends |
-| `sound` | `none` | The sound when act ends and when rest ends: `ping`, `bell`, `chime`, `wood` or `glass`. Picked in the panel, where choosing one plays it |
+| `sound` | `none` | The sound when act ends and when rest ends: `ping`, `bell`, `chime` or `glass`. Picked in the panel, where choosing one plays it |
 | `custom` | none | Your own timers, written by the panel: `[{"name": "Deep work", "work": 45, "rest": 15}]` |
 
 ## Remove

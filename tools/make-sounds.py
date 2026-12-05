@@ -70,8 +70,5 @@ write("chime", mix(
     tone(2.4, [(659.26, 1.0, 0.45), (1318.5, 0.20, 0.22)]),
     tone(2.4, [(880.00, 1.0, 0.58), (1760.0, 0.20, 0.27)], start=0.18)))
 
-# A low wooden knock, like a marimba bar.
-write("wood", tone(1.0, [(392, 1.0, 0.16), (392 * 4, 0.30, 0.05), (392 * 9.2, 0.08, 0.02)], rise=0.012))
-
 # A high note with a slow shimmer, from two sines a few hertz apart.
 write("glass", tone(2.4, [(1567.98, 1.0, 0.60), (1571.5, 0.8, 0.60), (3135.96, 0.15, 0.22)]))
