@@ -23,6 +23,11 @@ Panel {
   readonly property bool repeat: widget.setting("repeat", false) === true
   readonly property bool notify: widget.setting("notify", true) !== false
   readonly property var custom: Model.parseCustom(widget.setting("custom", []))
+  // The sound a phase ends with; "" for none.
+  readonly property string sound: Model.soundId(widget.setting("sound", "none"))
+  readonly property string soundDir: decodeURIComponent(Qt.resolvedUrl("sounds").toString().replace(/^file:\/\//, ""))
+  readonly property var soundOptions: [{ value: "none", label: strings.t("sound.none") }].concat(
+    Model.SOUNDS.map(function(id) { return { value: id, label: strings.t("sound." + id) } }))
 
   // ---- the store and the clock
   property var store: Model.emptyStore()
@@ -350,8 +355,28 @@ Panel {
   // One notification per phase end, however many bars saw it end: the first
   // to make the marker directory sends it. The words reach the command only as
   // positional arguments, never as shell text.
+  function soundFile(id) {
+    return Model.soundId(id) === "" ? "" : soundDir + "/" + id + ".wav"
+  }
+
+  // Heard at once, when a sound is picked in the panel. The path reaches the
+  // command only as an argument.
+  function playSound(id) {
+    var file = soundFile(id)
+    if (file === "") return
+    Quickshell.execDetached(["bash", "-lc", 'pw-play "$1" 2>/dev/null || paplay "$1"', "bash", file])
+  }
+
+  function chooseSound(id) {
+    persistSettings({ sound: Model.soundId(id) === "" ? "none" : id })
+    playSound(id)
+  }
+
+  // The sound is played by the widget that sends the notification, so it too
+  // is heard once however many bars saw the phase end.
   function announce(event) {
-    if (!notify) return
+    var file = soundFile(sound)
+    if (!notify && file === "") return
     var name = rowName(event)
     var headline, detail
     var glyph = iconTimer
@@ -368,8 +393,10 @@ Panel {
     }
     var marker = runDir + "/" + event.type + "-" + Math.round(event.at)
     Quickshell.execDetached(["bash", "-lc",
-      'mkdir -p "$1" && find "$1" -mindepth 1 -maxdepth 1 -mmin +60 -delete; mkdir "$2" 2>/dev/null || exit 0; shift 2; exec omarchy-notification-send "$@"',
-      "bash", runDir, marker, "-u", "normal", "-g", glyph, headline, detail])
+      'mkdir -p "$1" && find "$1" -mindepth 1 -maxdepth 1 -mmin +60 -delete; mkdir "$2" 2>/dev/null || exit 0; '
+      + 'sound=$3; shift 3; if [ -n "$sound" ]; then (pw-play "$sound" 2>/dev/null || paplay "$sound") & fi; '
+      + 'if [ $# -gt 0 ]; then omarchy-notification-send "$@"; fi; wait',
+      "bash", runDir, marker, file].concat(notify ? ["-u", "normal", "-g", glyph, headline, detail] : []))
   }
 
   implicitWidth: button.implicitWidth
@@ -427,6 +454,8 @@ Panel {
     function start(name: string): string { return widget.startNamed(name) ? "started" : "unknown timer" }
     // A countdown of that many minutes, with no rest, in place of whatever runs.
     function countdown(minutes: int): string { return widget.startCountdown(minutes) ? "started" : "out of range" }
+    // The sound a phase ends with: ping, bell, chime, wood, glass, drop; any other word for none. It is played once.
+    function sound(name: string): string { widget.chooseSound(name); return Model.soundId(name) || "none" }
     function pause(): string { widget.pause(); return widget.paused ? "paused" : "not running" }
     function resume(): string { widget.resume(); return widget.running ? "running" : "not running" }
     function stop(): string { widget.stop(); return "stopped" }
@@ -826,7 +855,7 @@ Panel {
       readonly property int rowCount: widget.rows.length
       onRowCountChanged: cursor = Math.max(0, Math.min(cursor, rowCount - 1))
 
-      blocked: ownForm.editing || manualForm.editing || countdownBar.editing
+      blocked: ownForm.editing || manualForm.editing || countdownBar.editing || soundPicker.popupOpen
 
       // A click on a form's heading: opens it, shutting the other, or shuts it.
       function toggleForm(name) {
@@ -1344,6 +1373,34 @@ Panel {
               font.pixelSize: Style.font.caption
               wrapMode: Text.WordWrap
             }
+          }
+        }
+
+        // The sound a phase ends with. Picking one plays it.
+        Item {
+          width: parent.width
+          implicitHeight: soundPicker.implicitHeight
+          height: implicitHeight
+
+          PanelSectionHeader {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: strings.t("section.sound")
+            foreground: widget.foreground
+            fontFamily: widget.fontFamily
+          }
+
+          Dropdown {
+            id: soundPicker
+            anchors.right: parent.right
+            width: Style.space(170)
+            showLabel: false
+            options: widget.soundOptions
+            value: widget.sound === "" ? "none" : widget.sound
+            foreground: widget.foreground
+            fontFamily: widget.fontFamily
+            onChanged: function(value) { widget.chooseSound(value) }
+            onPopupOpenChanged: if (!popupOpen) keys.forceActiveFocus()
           }
         }
 

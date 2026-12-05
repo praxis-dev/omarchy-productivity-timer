@@ -27,7 +27,8 @@
     "defaults": {
       "showCountdown": true,
       "repeat": false,
-      "notify": true
+      "notify": true,
+      "sound": "none"
     },
     "schema": [
       {
@@ -52,6 +53,21 @@
         "key": "hour24",
         "type": "boolean",
         "label": "24-hour time for when a session ends (unset follows the language)"
+      },
+      {
+        "key": "sound",
+        "type": "enum",
+        "label": "Sound when act ends and when rest ends",
+        "options": [
+          "none",
+          "ping",
+          "bell",
+          "chime",
+          "wood",
+          "glass",
+          "drop"
+        ],
+        "defaultValue": "none"
       }
     ]
   }

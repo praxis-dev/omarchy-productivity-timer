@@ -60,5 +60,13 @@
   "section.countdown": "Таймеры обратного отсчёта",
   "countdown.named": "Обратный отсчёт %1 мин",
   "countdown.unit": "мин",
-  "countdown.start": "Запустить обратный отсчёт на столько минут"
+  "countdown.start": "Запустить обратный отсчёт на столько минут",
+  "section.sound": "Звук в конце",
+  "sound.none": "Без звука",
+  "sound.ping": "Пинг",
+  "sound.bell": "Колокольчик",
+  "sound.chime": "Перезвон",
+  "sound.wood": "Дерево",
+  "sound.glass": "Стекло",
+  "sound.drop": "Капля"
 }

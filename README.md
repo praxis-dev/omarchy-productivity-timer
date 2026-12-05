@@ -48,6 +48,15 @@ end it is one interval, cut short it adds the minutes spent. A click starts it
 at once when nothing runs and nothing is planned, otherwise it adds it to the
 end of the session. A countdown is not started again by the `repeat` setting.
 
+## Sounds
+
+The end of act and the end of rest can each be marked with a sound, picked
+under **Sound at the end** in the panel: Ping, Bell, Chime, Wood, Glass or
+Drop, or none, which is the default. Picking one plays it. The sounds are
+short tones that fade away, made from sines by `tools/make-sounds.py`; none
+is sampled or downloaded. They play through `pw-play`, or `paplay` without it,
+at the system volume, and do not depend on the `notify` setting.
+
 ## Sessions
 
 Each timer has a count on its right. Plus adds one of that timer to the end of
@@ -116,6 +125,7 @@ the name you gave your own.
 ```bash
 omarchy-shell praxis-dev.productivity-timer start pomodoro   # start one now, in place of whatever runs
 omarchy-shell praxis-dev.productivity-timer countdown 15     # a 15-minute countdown now, in place of whatever runs
+omarchy-shell praxis-dev.productivity-timer sound bell       # the sound at the end, played once; any other word for none
 omarchy-shell praxis-dev.productivity-timer add pomodoro     # add one to the session
 omarchy-shell praxis-dev.productivity-timer remove pomodoro  # take the last one out
 omarchy-shell praxis-dev.productivity-timer begin            # begin the planned session
@@ -140,6 +150,7 @@ In the bar's widget settings, or with `omarchy bar set praxis-dev.productivity-t
 | `repeat` | `false` | With nothing left in the session, start the same interval again when the rest ends |
 | `hour24` | unset | 24-hour time for when a session ends; unset follows the language |
 | `notify` | `true` | Show a notification when act ends and when rest ends |
+| `sound` | `none` | The sound when act ends and when rest ends: `ping`, `bell`, `chime`, `wood`, `glass` or `drop`. Picked in the panel, where choosing one plays it |
 | `custom` | none | Your own timers, written by the panel: `[{"name": "Deep work", "work": 45, "rest": 15}]` |
 
 ## Remove

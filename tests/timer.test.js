@@ -571,3 +571,23 @@ test("a running countdown, its queue and its log line survive the file", () => {
   assert.strictEqual(read.queue[0].preset, "countdown")
   assert.strictEqual(read.log[DAY][0].preset, "countdown")
 })
+
+// ---- sounds
+
+test("every sound has its file, and nothing else is taken for a sound", () => {
+  const fs = require("node:fs"), path = require("node:path")
+  const dir = path.join(__dirname, "..", "sounds")
+  assert.deepStrictEqual(fs.readdirSync(dir).sort(), T.SOUNDS.map(id => id + ".wav").sort())
+  for (const id of T.SOUNDS) assert.strictEqual(T.soundId(id), id)
+  for (const other of ["none", "", undefined, null, "../x", 3]) assert.strictEqual(T.soundId(other), "")
+})
+
+test("the sound setting offers every sound and every string has both languages", () => {
+  const manifest = require("../manifest.json")
+  const entry = manifest.barWidget.schema.find(s => s.key === "sound")
+  assert.deepStrictEqual(entry.options, ["none"].concat(T.SOUNDS))
+  for (const lang of ["en", "ru"]) {
+    const strings = require("../i18n/" + lang + ".json")
+    for (const id of ["none"].concat(T.SOUNDS)) assert.ok(strings["sound." + id], lang + " sound." + id)
+  }
+})

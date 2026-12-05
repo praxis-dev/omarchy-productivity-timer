@@ -58,5 +58,13 @@
   "section.countdown": "Countdown timers",
   "countdown.named": "Countdown %1 min",
   "countdown.unit": "min",
-  "countdown.start": "Start a countdown of this many minutes"
+  "countdown.start": "Start a countdown of this many minutes",
+  "section.sound": "Sound at the end",
+  "sound.none": "No sound",
+  "sound.ping": "Ping",
+  "sound.bell": "Bell",
+  "sound.chime": "Chime",
+  "sound.wood": "Wood",
+  "sound.glass": "Glass",
+  "sound.drop": "Drop"
 }

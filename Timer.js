@@ -47,6 +47,15 @@ function countdownSpec(minutes) {
   return parseSpec({ preset: COUNTDOWN, name: "", work: minutes, rest: 0 })
 }
 
+// The sounds a phase can end with: each is `sounds/<id>.wav`, written by
+// `tools/make-sounds.py`.
+var SOUNDS = ["ping", "bell", "chime", "wood", "glass", "drop"]
+
+// The id when it is a sound there is a file for, else "" for no sound.
+function soundId(value) {
+  return SOUNDS.indexOf(value) >= 0 ? String(value) : ""
+}
+
 var MAX_CUSTOM = 20
 var MAX_NAME = 40
 var MAX_WORK = 600
@@ -550,6 +559,8 @@ if (typeof module !== "undefined") {
     COUNTDOWN: COUNTDOWN,
     COUNTDOWNS: COUNTDOWNS,
     countdownSpec: countdownSpec,
+    SOUNDS: SOUNDS,
+    soundId: soundId,
     MAX_CUSTOM: MAX_CUSTOM,
     MAX_NAME: MAX_NAME,
     MAX_WORK: MAX_WORK,
