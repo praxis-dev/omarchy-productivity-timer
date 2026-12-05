@@ -16,24 +16,22 @@ RATE = 44100
 PEAK = 0.55  # of full scale, so no sound is louder than another by its peak
 
 
-def tone(seconds, partials, start=0.0, glide=None):
+def tone(seconds, partials, start=0.0, rise=0.03):
     """One struck note: `partials` is a list of (hertz, level, seconds for the
-    level to fall to about a third). `glide` is (ratio, seconds): the pitch
-    starts that much higher and settles in that time."""
+    level to fall to about a third). `rise` is the seconds the note takes to
+    fade in: long enough to be soft, short enough to stay a struck note."""
     out = [0.0] * int(seconds * RATE)
     first = int(start * RATE)
     for hertz, level, fall in partials:
         phase = 0.0
         for i in range(first, len(out)):
             t = (i - first) / RATE
-            bend = 1.0 + (glide[0] - 1.0) * math.exp(-t / glide[1]) if glide else 1.0
-            phase += 2 * math.pi * hertz * bend / RATE
+            phase += 2 * math.pi * hertz / RATE
             out[i] += level * math.exp(-t / fall) * math.sin(phase)
-    # A few milliseconds to rise, so the note starts without a click.
-    rise = int(0.004 * RATE)
-    for i in range(rise):
+    count = int(rise * RATE)
+    for i in range(count):
         if first + i < len(out):
-            out[first + i] *= 0.5 - 0.5 * math.cos(math.pi * i / rise)
+            out[first + i] *= 0.5 - 0.5 * math.cos(math.pi * i / count)
     return out
 
 
@@ -47,7 +45,7 @@ def mix(*notes):
 
 def write(name, samples):
     # The last moments fade to nothing, so the file does not end on a step.
-    fade = int(0.05 * RATE)
+    fade = int(0.25 * RATE)
     for i in range(fade):
         samples[-1 - i] *= i / fade
     top = max(abs(s) for s in samples)
@@ -61,22 +59,19 @@ def write(name, samples):
 
 
 # A clean high note.
-write("ping", tone(1.0, [(880, 1.0, 0.22), (1760, 0.18, 0.10)]))
+write("ping", tone(1.5, [(880, 1.0, 0.34), (1760, 0.18, 0.16)]))
 
 # A small bell: the overtones of a struck bar, the higher the shorter.
-write("bell", tone(1.8, [(660, 1.0, 0.45), (660 * 2.76, 0.45, 0.25),
-                         (660 * 5.40, 0.22, 0.12), (660 * 8.93, 0.10, 0.06)]))
+write("bell", tone(2.6, [(660, 1.0, 0.68), (660 * 2.76, 0.45, 0.38),
+                         (660 * 5.40, 0.22, 0.18), (660 * 8.93, 0.10, 0.09)]))
 
 # Two notes, the second a fourth above the first.
 write("chime", mix(
-    tone(1.6, [(659.26, 1.0, 0.30), (1318.5, 0.20, 0.15)]),
-    tone(1.6, [(880.00, 1.0, 0.38), (1760.0, 0.20, 0.18)], start=0.16)))
+    tone(2.4, [(659.26, 1.0, 0.45), (1318.5, 0.20, 0.22)]),
+    tone(2.4, [(880.00, 1.0, 0.58), (1760.0, 0.20, 0.27)], start=0.18)))
 
 # A low wooden knock, like a marimba bar.
-write("wood", tone(0.6, [(392, 1.0, 0.09), (392 * 4, 0.30, 0.03), (392 * 9.2, 0.08, 0.012)]))
+write("wood", tone(1.0, [(392, 1.0, 0.16), (392 * 4, 0.30, 0.05), (392 * 9.2, 0.08, 0.02)], rise=0.012))
 
 # A high note with a slow shimmer, from two sines a few hertz apart.
-write("glass", tone(1.6, [(1567.98, 1.0, 0.40), (1571.5, 0.8, 0.40), (3135.96, 0.15, 0.15)]))
-
-# A soft note that falls into place.
-write("drop", tone(0.7, [(330, 1.0, 0.14), (660, 0.12, 0.06)], glide=(1.9, 0.045)))
+write("glass", tone(2.4, [(1567.98, 1.0, 0.60), (1571.5, 0.8, 0.60), (3135.96, 0.15, 0.22)]))

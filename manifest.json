@@ -64,8 +64,7 @@
           "bell",
           "chime",
           "wood",
-          "glass",
-          "drop"
+          "glass"
         ],
         "defaultValue": "none"
       }

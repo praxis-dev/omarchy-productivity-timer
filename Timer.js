@@ -49,7 +49,7 @@ function countdownSpec(minutes) {
 
 // The sounds a phase can end with: each is `sounds/<id>.wav`, written by
 // `tools/make-sounds.py`.
-var SOUNDS = ["ping", "bell", "chime", "wood", "glass", "drop"]
+var SOUNDS = ["ping", "bell", "chime", "wood", "glass"]
 
 // The id when it is a sound there is a file for, else "" for no sound.
 function soundId(value) {
