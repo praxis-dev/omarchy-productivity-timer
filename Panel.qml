@@ -134,6 +134,17 @@ Panel {
     widget.close()
   }
 
+  // A countdown in the session is named with its length, which is all that
+  // tells one from another.
+  function queueName(spec) {
+    return spec.preset === Model.COUNTDOWN
+      ? strings.t("countdown.named").arg(Commons.I18n.formatNumber(spec.work))
+      : rowName(spec)
+  }
+
+  // The minutes of the countdown that is running, 0 when none is.
+  readonly property int countdownRunning: running && timer.preset === Model.COUNTDOWN ? Math.round(timer.workSec / 60) : 0
+
   readonly property string timerName: running ? rowName(timer) : ""
   readonly property string statusText: !running ? strings.t("status.idle")
     : paused ? strings.t("status.paused").arg(timerName)
@@ -147,8 +158,8 @@ Panel {
       var count = 1
       while (i + count < queue.length && Model.sameSpec(queue[i], queue[i + count])) count++
       parts.push(count > 1
-        ? strings.t("plan.repeat").arg(rowName(queue[i])).arg(Commons.I18n.formatNumber(count))
-        : rowName(queue[i]))
+        ? strings.t("plan.repeat").arg(queueName(queue[i])).arg(Commons.I18n.formatNumber(count))
+        : queueName(queue[i]))
       i += count
     }
     return parts.join(" \u2192 ")
@@ -261,6 +272,25 @@ Panel {
 
   function removeRow(index) {
     if (index >= 0 && index < rows.length) commit(Model.dequeue(store, rows[index]))
+  }
+
+  // A countdown: act alone for that many minutes. `startCountdown` puts it in
+  // place of whatever runs; a click in the panel does what a click on a timer
+  // does, so it never cuts a running interval short.
+  function startCountdown(minutes) {
+    var spec = Model.countdownSpec(minutes)
+    if (!spec) return false
+    lastTick = Date.now()
+    commit(Model.start(store, spec, lastTick))
+    nowMs = lastTick
+    return true
+  }
+
+  function activateCountdown(minutes) {
+    if (!running && !planned) return startCountdown(minutes)
+    var spec = Model.countdownSpec(minutes)
+    if (spec) commit(Model.enqueue(store, spec))
+    return spec !== null
   }
 
   function namedRow(name) {
@@ -395,6 +425,8 @@ Panel {
     function toggle(): void { widget.toggle() }
     // A preset id (pomodoro, desktime, ultradian) or the name of one of your timers.
     function start(name: string): string { return widget.startNamed(name) ? "started" : "unknown timer" }
+    // A countdown of that many minutes, with no rest, in place of whatever runs.
+    function countdown(minutes: int): string { return widget.startCountdown(minutes) ? "started" : "out of range" }
     function pause(): string { widget.pause(); return widget.paused ? "paused" : "not running" }
     function resume(): string { widget.resume(); return widget.running ? "running" : "not running" }
     function stop(): string { widget.stop(); return "stopped" }
@@ -650,6 +682,108 @@ Panel {
     }
   }
 
+  // The countdowns: one button for each length offered, then a field for any
+  // other length with the button that starts it.
+  component CountdownBar: Item {
+    id: countdowns
+    property var lengths: []
+    // The length of the countdown that is running, 0 when none is.
+    property int current: 0
+    property string unit: ""
+    property string startIcon: ""
+    property string startTip: ""
+    property color foreground: Commons.Color.foreground
+    property color dim: Qt.darker(foreground, 1.4)
+    property string fontFamily: Style.font.family
+    readonly property bool editing: ownLength.field.activeFocus || ownLength.field.contentItem.activeFocus
+    signal picked(int minutes)
+    signal escaped()
+
+    // The typed text becomes the value first: the field itself takes it only
+    // on losing the focus.
+    function submit() {
+      var spin = ownLength.field
+      var typed = spin.valueFromText(spin.contentItem.text, spin.locale)
+      spin.value = Math.max(spin.from, Math.min(spin.to, isNaN(typed) ? spin.from : typed))
+      picked(spin.value)
+    }
+
+    Connections {
+      target: ownLength.field.contentItem
+      // Selected on taking the focus, so typing replaces the number. Later,
+      // because the click that gave the focus places the cursor after this.
+      function onActiveFocusChanged() {
+        Qt.callLater(function() {
+          if (ownLength.field.contentItem.activeFocus) ownLength.field.contentItem.selectAll()
+        })
+      }
+      function onAccepted() { countdowns.submit() }
+    }
+
+    implicitHeight: ownLength.field.height
+    height: implicitHeight
+    Keys.onEscapePressed: countdowns.escaped()
+
+    Row {
+      id: lengthButtons
+      anchors.left: parent.left
+      anchors.right: ownTail.left
+      anchors.rightMargin: Style.space(12)
+      spacing: Style.space(4)
+
+      Repeater {
+        model: countdowns.lengths
+
+        Button {
+          required property int modelData
+          width: Math.floor((lengthButtons.width - lengthButtons.spacing * (countdowns.lengths.length - 1)) / countdowns.lengths.length)
+          height: ownLength.field.height
+          bordered: true
+          selected: countdowns.current === modelData
+          text: Commons.I18n.formatNumber(modelData)
+          foreground: countdowns.foreground
+          fontFamily: countdowns.fontFamily
+          onClicked: countdowns.picked(modelData)
+        }
+      }
+    }
+
+    Row {
+      id: ownTail
+      anchors.right: parent.right
+      spacing: Style.space(6)
+
+      NumberField {
+        id: ownLength
+        fieldWidth: Style.space(64)
+        foreground: countdowns.foreground
+        fontFamily: countdowns.fontFamily
+        from: 1
+        to: Model.MAX_WORK
+        value: 45
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        anchors.verticalCenter: parent.verticalCenter
+        text: countdowns.unit
+        color: countdowns.dim
+        font.family: countdowns.fontFamily
+        font.pixelSize: Style.font.bodySmall
+      }
+
+      PanelActionButton {
+        size: ownLength.field.height
+        bordered: true
+        iconText: countdowns.startIcon
+        tooltipText: countdowns.startTip
+        foreground: countdowns.foreground
+        fontFamily: countdowns.fontFamily
+        onClicked: countdowns.submit()
+      }
+    }
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
@@ -692,7 +826,7 @@ Panel {
       readonly property int rowCount: widget.rows.length
       onRowCountChanged: cursor = Math.max(0, Math.min(cursor, rowCount - 1))
 
-      blocked: ownForm.editing || manualForm.editing
+      blocked: ownForm.editing || manualForm.editing || countdownBar.editing
 
       // A click on a form's heading: opens it, shutting the other, or shuts it.
       function toggleForm(name) {
@@ -1087,6 +1221,33 @@ Panel {
               fontFamily: widget.fontFamily
               onClicked: widget.clearQueue()
             }
+          }
+        }
+
+        PanelSeparator { foreground: widget.foreground }
+
+        // Countdowns: act alone, with no rest, counted like any interval.
+        PanelSectionHeader {
+          text: strings.t("section.countdown")
+          foreground: widget.foreground
+          fontFamily: widget.fontFamily
+        }
+
+        CountdownBar {
+          id: countdownBar
+          width: parent.width
+          lengths: Model.COUNTDOWNS
+          current: widget.countdownRunning
+          unit: strings.t("countdown.unit")
+          startIcon: widget.iconPlay
+          startTip: strings.t("countdown.start")
+          foreground: widget.foreground
+          dim: widget.dim
+          fontFamily: widget.fontFamily
+          onEscaped: keys.forceActiveFocus()
+          onPicked: function(minutes) {
+            widget.activateCountdown(minutes)
+            keys.forceActiveFocus()
           }
         }
 

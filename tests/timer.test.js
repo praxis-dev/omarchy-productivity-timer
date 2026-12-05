@@ -504,3 +504,70 @@ test("time typed in leaves a running timer and its line alone", () => {
   assert.deepStrictEqual(s.log[DAY].map(e => [e.at, e.work, !!e.manual]), [[NOON + 1, 1800, true], [NOON, 1500, false]])
   assert.deepStrictEqual(s.days[DAY], { intervals: 2, work: 3300, rest: 0 })
 })
+
+// ---- countdowns
+
+test("the countdowns offered are 5 to 30 minutes in fives", () => {
+  assert.deepStrictEqual(T.COUNTDOWNS, [5, 10, 15, 20, 25, 30])
+})
+
+test("a countdown is act alone, of any length in range", () => {
+  assert.deepStrictEqual(T.countdownSpec(15), { preset: "countdown", name: "", work: 15, rest: 0 })
+  assert.deepStrictEqual(T.countdownSpec(47), { preset: "countdown", name: "", work: 47, rest: 0 })
+  assert.strictEqual(T.countdownSpec(0), null)
+  assert.strictEqual(T.countdownSpec(T.MAX_WORK + 1), null)
+  assert.strictEqual(T.parseSpec({ preset: "countdown", work: 15, rest: 5 }).rest, 0)
+})
+
+test("a countdown run to its end counts one interval with no rest, and stops", () => {
+  const s = T.start(T.emptyStore(), T.countdownSpec(15), NOON)
+  assert.strictEqual(T.remaining(s.timer, NOON), 15 * 60)
+  const r = run(s, NOON + 15 * MIN)
+  assert.strictEqual(r.store.timer, null)
+  assert.deepStrictEqual(r.store.days[DAY], { intervals: 1, work: 900, rest: 0 })
+  assert.deepStrictEqual(r.store.log[DAY],
+    [{ at: NOON, end: NOON + 15 * MIN, preset: "countdown", name: "", work: 900, rest: 0, done: true }])
+  assert.deepStrictEqual(r.events.map(e => [e.type, e.preset, e.restSec, e.next]), [["workDone", "countdown", 0, false]])
+})
+
+test("a countdown cut short counts its minutes and no interval", () => {
+  let s = T.start(T.emptyStore(), T.countdownSpec(20), NOON)
+  s = T.stop(s, NOON + 7 * MIN)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 0, work: 420, rest: 0 })
+  assert.deepStrictEqual(s.log[DAY].map(e => [e.preset, e.work, e.done]), [["countdown", 420, false]])
+})
+
+test("a countdown is never repeated", () => {
+  const s = T.start(T.emptyStore(), T.countdownSpec(5), NOON)
+  const r = run(s, NOON + 5 * MIN, true)
+  assert.strictEqual(r.store.timer, null)
+  assert.deepStrictEqual(r.events.map(e => e.next), [false])
+})
+
+test("countdowns in a session are told apart by their length", () => {
+  let s = T.enqueue(T.emptyStore(), T.countdownSpec(10))
+  s = T.enqueue(s, T.countdownSpec(10))
+  s = T.enqueue(s, T.countdownSpec(30))
+  assert.strictEqual(T.queueCount(s, T.countdownSpec(10)), 2)
+  assert.strictEqual(T.queueCount(s, T.countdownSpec(30)), 1)
+  assert.strictEqual(T.sessionSeconds(s, NOON), 50 * 60)
+  s = T.dequeue(s, T.countdownSpec(10))
+  assert.deepStrictEqual(s.queue.map(q => q.work), [10, 30])
+  s = T.begin(s, NOON)
+  const r = run(s, NOON + 10 * MIN)
+  assert.strictEqual(r.store.timer.preset, "countdown")
+  assert.strictEqual(r.store.timer.workSec, 30 * 60)
+  assert.strictEqual(r.events[0].upNext.work, 30)
+})
+
+test("a running countdown, its queue and its log line survive the file", () => {
+  let s = T.start(T.emptyStore(), T.countdownSpec(25), NOON)
+  s = T.enqueue(s, T.countdownSpec(5))
+  s = T.stop(T.enqueue(T.start(s, T.countdownSpec(25), NOON + 3 * MIN), T.countdownSpec(5)), NOON + 3 * MIN)
+  let live = T.enqueue(T.start(s, T.countdownSpec(25), NOON + 4 * MIN), T.countdownSpec(5))
+  const read = T.parseStore(T.serialise(live))
+  assert.deepStrictEqual(read, live)
+  assert.strictEqual(read.timer.preset, "countdown")
+  assert.strictEqual(read.queue[0].preset, "countdown")
+  assert.strictEqual(read.log[DAY][0].preset, "countdown")
+})

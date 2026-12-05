@@ -53,5 +53,10 @@
   "field.what": "What it was (optional)",
   "action.record": "Add to the day",
   "manual.note": "Counts as one interval on: %1. To add to another day, open it in the list below.",
-  "days.manual": "by hand"
+  "days.manual": "by hand",
+  "preset.countdown": "Countdown",
+  "section.countdown": "Countdown timers",
+  "countdown.named": "Countdown %1 min",
+  "countdown.unit": "min",
+  "countdown.start": "Start a countdown of this many minutes"
 }

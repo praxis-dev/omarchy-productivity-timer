@@ -41,6 +41,10 @@ preview image.
   they show as properties.
 - The session is `store.queue`, in the order the user added to it. The same
   queue is the plan while nothing runs. An empty queue is left out of the file.
+- A countdown is act alone with no rest, kept under the preset id
+  `countdown` (`Model.COUNTDOWN`) with any length; it is not in `PRESETS` and
+  has no row in the timer list. Two countdowns are the same when their length
+  is. It is counted like any interval and is never repeated.
 - The bar and the panel show one icon in work and in rest; the phase is in the
   words, not in a second icon.
 - An update must never interrupt a running timer or lose a day. The timer

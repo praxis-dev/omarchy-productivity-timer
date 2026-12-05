@@ -30,6 +30,23 @@ function sourceOf(preset) {
   return ""
 }
 
+// A countdown is act alone, with no rest, of any length: the lengths offered
+// in the panel, in minutes, or one typed in. It is kept under this preset id,
+// so its name is translated like a preset's, and is counted like any interval.
+var COUNTDOWN = "countdown"
+var COUNTDOWNS = [5, 10, 15, 20, 25, 30]
+
+// The id when it is one this version knows, else "".
+function presetId(value) {
+  if (value === COUNTDOWN) return COUNTDOWN
+  for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value) return PRESETS[i].id
+  return ""
+}
+
+function countdownSpec(minutes) {
+  return parseSpec({ preset: COUNTDOWN, name: "", work: minutes, rest: 0 })
+}
+
 var MAX_CUSTOM = 20
 var MAX_NAME = 40
 var MAX_WORK = 600
@@ -105,15 +122,18 @@ function parseSpec(value) {
   var work = wholeNumber(value.work, 1, MAX_WORK)
   var rest = wholeNumber(value.rest, 0, MAX_REST)
   if (work === null || rest === null) return null
-  var preset = ""
-  for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value.preset) preset = PRESETS[i].id
+  var preset = presetId(value.preset)
   var name = cleanName(value.name)
   if (preset === "" && name === "") return null
+  if (preset === COUNTDOWN) rest = 0
   return { preset: preset, name: preset === "" ? name : "", work: work, rest: rest }
 }
 
 function sameSpec(a, b) {
-  return !!a && !!b && a.preset === b.preset && (a.preset !== "" || a.name === b.name)
+  if (!a || !b || a.preset !== b.preset) return false
+  // Countdowns are told apart by their length, the user's own timers by name.
+  if (a.preset === COUNTDOWN) return a.work === b.work
+  return a.preset !== "" || a.name === b.name
 }
 
 function parseQueue(value) {
@@ -138,8 +158,7 @@ function parseTimer(value) {
   var phaseSec = value.phase === "work" ? workSec : restSec
   var pausedLeft = value.pausedLeft === null || value.pausedLeft === undefined
     ? null : wholeNumber(value.pausedLeft, 0, phaseSec)
-  var preset = ""
-  for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value.preset) preset = PRESETS[i].id
+  var preset = presetId(value.preset)
   return {
     preset: preset,
     name: cleanName(value.name),
@@ -167,8 +186,7 @@ function parseEntry(value) {
   var work = wholeNumber(value.work, 0, 86400)
   var rest = wholeNumber(value.rest, 0, 86400)
   if (!isFinite(at) || at <= 0 || work === null || rest === null) return null
-  var preset = ""
-  for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value.preset) preset = PRESETS[i].id
+  var preset = presetId(value.preset)
   var entry = {
     at: at,
     end: isFinite(end) && end >= at ? end : at,
@@ -431,6 +449,7 @@ function stop(store, now) {
 // { store, events }; each event is { type: "workDone" | "restDone", at,
 // preset, name, restSec, next, upNext } where `next` says whether another phase
 // began, and `upNext` is the queued interval that began, if one did.
+// A countdown is never repeated: it runs once.
 function advance(store, now, repeat) {
   var events = []
   var timer = store.timer
@@ -460,7 +479,7 @@ function advance(store, now, repeat) {
       var upNext = next.queue.shift()
       events.push(event(done, endedAt, timer, true, upNext))
       next.timer = timerFor(upNext, now)
-    } else if (repeat === true) {
+    } else if (repeat === true && timer.preset !== COUNTDOWN) {
       events.push(event(done, endedAt, timer, true, null))
       timer.phase = "work"
       timer.endsAt = now + timer.workSec * 1000
@@ -528,6 +547,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     PRESETS: PRESETS,
     sourceOf: sourceOf,
+    COUNTDOWN: COUNTDOWN,
+    COUNTDOWNS: COUNTDOWNS,
+    countdownSpec: countdownSpec,
     MAX_CUSTOM: MAX_CUSTOM,
     MAX_NAME: MAX_NAME,
     MAX_WORK: MAX_WORK,

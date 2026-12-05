@@ -39,6 +39,15 @@ The **i** beside a built-in timer opens the one article that best supports the
 method: Biwer et al. for Pomodoro, DeskTime's analysis for 52 / 17, Kleitman
 for Ultradian.
 
+## Countdown timers
+
+Under the timers is a row of countdowns: 5, 10, 15, 20, 25 and 30 minutes,
+and a field for any other length with a start button beside it. A countdown
+is act alone, with no rest. It is counted like every other timer: run to its
+end it is one interval, cut short it adds the minutes spent. A click starts it
+at once when nothing runs and nothing is planned, otherwise it adds it to the
+end of the session. A countdown is not started again by the `repeat` setting.
+
 ## Sessions
 
 Each timer has a count on its right. Plus adds one of that timer to the end of
@@ -106,6 +115,7 @@ the name you gave your own.
 
 ```bash
 omarchy-shell praxis-dev.productivity-timer start pomodoro   # start one now, in place of whatever runs
+omarchy-shell praxis-dev.productivity-timer countdown 15     # a 15-minute countdown now, in place of whatever runs
 omarchy-shell praxis-dev.productivity-timer add pomodoro     # add one to the session
 omarchy-shell praxis-dev.productivity-timer remove pomodoro  # take the last one out
 omarchy-shell praxis-dev.productivity-timer begin            # begin the planned session
