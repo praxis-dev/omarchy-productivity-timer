@@ -263,12 +263,15 @@ Panel {
 
   function startNamed(name) { return startRow(namedRow(name)) }
 
-  // A click on a timer: started at once when nothing runs and nothing is
-  // planned, else added to the end of the session.
+  // A click on a timer: see `Model.activate`.
+  function activate(spec) {
+    lastTick = Date.now()
+    commit(Model.activate(store, spec, lastTick))
+    nowMs = lastTick
+  }
+
   function activateRow(index) {
-    if (index < 0 || index >= rows.length) return
-    if (!running && !planned) startRow(index)
-    else addRow(index)
+    if (index >= 0 && index < rows.length) activate(rows[index])
   }
 
   function addRow(index) {
@@ -292,9 +295,8 @@ Panel {
   }
 
   function activateCountdown(minutes) {
-    if (!running && !planned) return startCountdown(minutes)
     var spec = Model.countdownSpec(minutes)
-    if (spec) commit(Model.enqueue(store, spec))
+    if (spec) activate(spec)
     return spec !== null
   }
 

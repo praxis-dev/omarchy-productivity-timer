@@ -591,3 +591,30 @@ test("the sound setting offers every sound and every string has both languages",
     for (const id of ["none"].concat(T.SOUNDS)) assert.ok(strings["sound." + id], lang + " sound." + id)
   }
 })
+
+test("a click on a timer with no count starts that one timer", () => {
+  const s = T.activate(T.emptyStore(), pomodoro, NOON)
+  assert.strictEqual(s.timer.preset, "pomodoro")
+  assert.strictEqual(s.queue.length, 0)
+})
+
+test("a click on a timer with a count starts the session with that many", () => {
+  let s = T.emptyStore()
+  for (let i = 0; i < 3; i++) s = T.enqueue(s, pomodoro)
+  s = T.activate(s, pomodoro, NOON)
+  assert.strictEqual(s.timer.preset, "pomodoro")
+  assert.strictEqual(T.queueCount(s, pomodoro), 2)
+})
+
+test("a click on a timer outside the plan starts it ahead of the plan", () => {
+  const s = T.activate(T.enqueue(T.emptyStore(), pomodoro), T.countdownSpec(10), NOON)
+  assert.strictEqual(s.timer.preset, T.COUNTDOWN)
+  assert.strictEqual(T.queueCount(s, pomodoro), 1)
+})
+
+test("a click while an interval runs adds to the session and keeps it running", () => {
+  const running = T.start(T.emptyStore(), pomodoro, NOON)
+  const s = T.activate(running, pomodoro, NOON + MIN)
+  assert.deepStrictEqual(s.timer, running.timer)
+  assert.strictEqual(T.queueCount(s, pomodoro), 1)
+})

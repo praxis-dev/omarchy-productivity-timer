@@ -403,6 +403,15 @@ function begin(store, now) {
   return next
 }
 
+// A click on a timer. With nothing running it starts: the planned session
+// when this timer is in it, else this one timer at once, ahead of whatever is
+// planned. While an interval runs it is added to the end of the session.
+function activate(store, spec, now) {
+  if (store.timer) return enqueue(store, spec)
+  if (queueCount(store, spec) > 0) return begin(store, now)
+  return start(store, spec, now)
+}
+
 // Cuts the running interval short and goes on to the next queued one, if any.
 function skip(store, now) {
   if (!store.timer) return store
@@ -573,6 +582,7 @@ if (typeof module !== "undefined") {
     clearQueue: clearQueue,
     queueCount: queueCount,
     begin: begin,
+    activate: activate,
     skip: skip,
     sessionSeconds: sessionSeconds,
     SLEEP_GAP_MS: SLEEP_GAP_MS,

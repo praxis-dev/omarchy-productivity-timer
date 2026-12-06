@@ -45,8 +45,8 @@ Under the timers is a row of countdowns: 5, 10, 15, 20, 25 and 30 minutes,
 and a field for any other length with a start button beside it. A countdown
 is act alone, with no rest. It is counted like every other timer: run to its
 end it is one interval, cut short it adds the minutes spent. A click starts it
-at once when nothing runs and nothing is planned, otherwise it adds it to the
-end of the session. A countdown is not started again by the `repeat` setting.
+at once when nothing runs; while an interval runs it adds it to the end of
+the session. A countdown is not started again by the `repeat` setting.
 
 ## Sounds
 
@@ -69,8 +69,10 @@ the one before ends.
 While a session runs you can keep adding to it or taking from it. The skip
 button goes to the next interval; Stop ends the whole session.
 
-A click on a timer's name is the short way: with nothing running and nothing
-planned it starts that one timer at once, otherwise it adds one to the session.
+A click on a timer's name starts it. With no count set it starts that one
+timer at once. With a count set by plus it starts the session, so the timer
+runs that many times. While an interval runs, a click adds one to the session
+instead, so it never cuts the running interval short.
 
 ## What is counted
 
