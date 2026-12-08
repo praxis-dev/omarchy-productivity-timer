@@ -44,7 +44,9 @@ Panel {
   readonly property bool paused: running && timer.pausedLeft !== null
   readonly property bool resting: running && timer.phase === "rest"
   readonly property int secondsLeft: running ? Model.remaining(timer, nowMs) : 0
-  readonly property string clockText: Model.formatClock(secondsLeft)
+  // An open timer runs until it is stopped: it shows the time spent.
+  readonly property bool openRunning: running && timer.preset === Model.OPEN
+  readonly property string clockText: Model.formatClock(openRunning ? Model.elapsed(timer, nowMs) : secondsLeft)
   // In the bar: the phase in a word, then the countdown. The word is padded
   // to the longer of the two, so the countdown stays in one place.
   readonly property string barAct: strings.t("bar.work").toLocaleUpperCase()
@@ -177,6 +179,7 @@ Panel {
   // How long the session still takes, and the time of day it ends at. A
   // paused session's end moves, so only its length is given.
   readonly property string sessionText: {
+    if (Model.openEnded(store)) return strings.t("preset.open")
     var seconds = Model.sessionSeconds(store, nowMs)
     if (paused) return durationText(seconds)
     var end = new Date(nowMs + seconds * 1000).toLocaleTimeString(formatLocale, hour24 ? "HH:mm" : "h:mm AP")
@@ -302,6 +305,21 @@ Panel {
     var spec = Model.countdownSpec(minutes)
     if (spec) activate(spec)
     return spec !== null
+  }
+
+  // The open timer, which runs until it is stopped. `startOpen` puts it in
+  // place of whatever runs. A click in the panel does what a click on a timer
+  // does, except on the open timer while it runs: that ends it, counted, and
+  // goes on to the next interval of the session.
+  function startOpen() {
+    lastTick = Date.now()
+    commit(Model.start(store, Model.openSpec(), lastTick))
+    nowMs = lastTick
+  }
+
+  function activateOpen() {
+    if (openRunning) skip()
+    else activate(Model.openSpec())
   }
 
   function namedRow(name) {
@@ -461,6 +479,8 @@ Panel {
     // A countdown of that many minutes, with no rest, in place of whatever runs.
     function countdown(minutes: int): string { return widget.startCountdown(minutes) ? "started" : "out of range" }
     // The sound a phase ends with: ping, bell, chime, glass; any other word for none. It is played once.
+    // A timer that runs until you stop it, in place of whatever runs.
+    function open_ended(): string { widget.startOpen(); return "started" }
     function sound(name: string): string { widget.chooseSound(name); return Model.soundId(name) || "none" }
     function pause(): string { widget.pause(); return widget.paused ? "paused" : "not running" }
     function resume(): string { widget.resume(); return widget.running ? "running" : "not running" }
@@ -492,6 +512,7 @@ Panel {
         phase: widget.running ? widget.timer.phase : "",
         timer: widget.timerName,
         left: widget.secondsLeft,
+        elapsed: widget.openRunning ? Model.elapsed(widget.timer, widget.nowMs) : 0,
         queue: widget.queue.map(function(q) { return q.preset || q.name }),
         today: widget.days[0]
       })
@@ -1284,6 +1305,18 @@ Panel {
             widget.activateCountdown(minutes)
             keys.forceActiveFocus()
           }
+        }
+
+        // The open timer: act alone until it is stopped, then one interval.
+        Button {
+          width: parent.width
+          height: countdownBar.height
+          bordered: true
+          selected: widget.openRunning
+          text: strings.t("preset.open")
+          foreground: widget.foreground
+          fontFamily: widget.fontFamily
+          onClicked: widget.activateOpen()
         }
 
         PanelSeparator { foreground: widget.foreground }

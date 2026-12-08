@@ -45,6 +45,13 @@ preview image.
   `countdown` (`Model.COUNTDOWN`) with any length; it is not in `PRESETS` and
   has no row in the timer list. Two countdowns are the same when their length
   is. It is counted like any interval and is never repeated.
+- The open timer ("Till I stop") is kept under the preset id `open`
+  (`Model.OPEN`) as a countdown of `MAX_WORK` minutes, so pause, sleep and the
+  file work as for any timer; the bar and the panel show `Model.elapsed`, not
+  the time left. It is the one exception to the counting rule: cut short
+  (stop, skip, another timer started) it counts as one interval through
+  `recordSpent`. It is never repeated, and a session with one in it shows no
+  end time.
 - The sounds are `sounds/<id>.wav` for every id in `Model.SOUNDS`, written by
   `tools/make-sounds.py` and committed; change the script, not the files. The
   `sound` setting is one of the ids or `none`. The sound is played by the

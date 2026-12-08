@@ -48,6 +48,16 @@ end it is one interval, cut short it adds the minutes spent. A click starts it
 at once when nothing runs; while an interval runs it adds it to the end of
 the session. A countdown is not started again by the `repeat` setting.
 
+## Till I stop
+
+Under the countdowns is **Till I stop**: a timer with no set length. It shows
+the time spent, not the time left, and runs until you stop it (or skip to the
+next interval); then it counts as one interval of the minutes it ran. Paused
+time is left out. Stopped within half a minute it counts nothing. A click
+starts it at once when nothing runs; while another interval runs it adds it
+to the end of the session, and a click on it while it runs ends it. It ends
+by itself after 600 minutes, the longest a timer can be.
+
 ## Sounds
 
 The end of act and the end of rest can each be marked with a sound, picked
@@ -127,6 +137,7 @@ the name you gave your own.
 ```bash
 omarchy-shell praxis-dev.productivity-timer start pomodoro   # start one now, in place of whatever runs
 omarchy-shell praxis-dev.productivity-timer countdown 15     # a 15-minute countdown now, in place of whatever runs
+omarchy-shell praxis-dev.productivity-timer open_ended       # a timer that runs till you stop it, in place of whatever runs
 omarchy-shell praxis-dev.productivity-timer sound bell       # the sound at the end, played once; any other word for none
 omarchy-shell praxis-dev.productivity-timer add pomodoro     # add one to the session
 omarchy-shell praxis-dev.productivity-timer remove pomodoro  # take the last one out

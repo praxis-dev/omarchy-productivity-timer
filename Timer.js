@@ -36,15 +36,26 @@ function sourceOf(preset) {
 var COUNTDOWN = "countdown"
 var COUNTDOWNS = [5, 10, 15, 20, 25, 30]
 
+// An open timer is act alone that runs until the user stops it, and counts as
+// one interval then. It is kept under this preset id as a countdown of the
+// longest length there is, so pause, sleep and the file work as for any timer;
+// what is shown is the time spent, not the time left. At that length it ends.
+var OPEN = "open"
+
 // The id when it is one this version knows, else "".
 function presetId(value) {
   if (value === COUNTDOWN) return COUNTDOWN
+  if (value === OPEN) return OPEN
   for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === value) return PRESETS[i].id
   return ""
 }
 
 function countdownSpec(minutes) {
   return parseSpec({ preset: COUNTDOWN, name: "", work: minutes, rest: 0 })
+}
+
+function openSpec() {
+  return parseSpec({ preset: OPEN, name: "", work: MAX_WORK, rest: 0 })
 }
 
 // The sounds a phase can end with: each is `sounds/<id>.wav`, written by
@@ -135,6 +146,7 @@ function parseSpec(value) {
   var name = cleanName(value.name)
   if (preset === "" && name === "") return null
   if (preset === COUNTDOWN) rest = 0
+  if (preset === OPEN) { work = MAX_WORK; rest = 0 }
   return { preset: preset, name: preset === "" ? name : "", work: work, rest: rest }
 }
 
@@ -338,12 +350,13 @@ function wholeMinutes(seconds) {
 
 // Adds what the running phase has used so far, rounded to the minute, to the
 // days. Used whenever a phase is cut short. Paused time is not in it.
+// An open timer has no other end: it counts as an interval here.
 function recordSpent(store, now) {
   var timer = store.timer
   if (!timer) return
   if (timer.phase === "work") {
     var worked = wholeMinutes(timer.workSec - remaining(timer, now))
-    if (worked > 0) addToDay(store, dayKey(now), timer, now, 0, worked, 0)
+    if (worked > 0) addToDay(store, dayKey(now), timer, now, timer.preset === OPEN ? 1 : 0, worked, 0)
   } else {
     var rested = wholeMinutes(timer.restSec - remaining(timer, now))
     if (rested > 0) addToDay(store, timer.day || dayKey(now), timer, now, 0, 0, rested)
@@ -430,6 +443,18 @@ function sessionSeconds(store, now) {
   return total
 }
 
+// Whether the session has no end to tell: an open timer runs or is planned.
+function openEnded(store) {
+  if (store.timer && store.timer.preset === OPEN) return true
+  for (var i = 0; i < store.queue.length; i++) if (store.queue[i].preset === OPEN) return true
+  return false
+}
+
+// Seconds an open timer has run, paused time left out.
+function elapsed(timer, now) {
+  return timer ? Math.max(0, timer.workSec - remaining(timer, now)) : 0
+}
+
 // Seconds left in the running phase.
 function remaining(timer, now) {
   if (!timer) return 0
@@ -467,7 +492,7 @@ function stop(store, now) {
 // { store, events }; each event is { type: "workDone" | "restDone", at,
 // preset, name, restSec, next, upNext } where `next` says whether another phase
 // began, and `upNext` is the queued interval that began, if one did.
-// A countdown is never repeated: it runs once.
+// A countdown is never repeated: it runs once. Nor is an open timer.
 function advance(store, now, repeat) {
   var events = []
   var timer = store.timer
@@ -497,7 +522,7 @@ function advance(store, now, repeat) {
       var upNext = next.queue.shift()
       events.push(event(done, endedAt, timer, true, upNext))
       next.timer = timerFor(upNext, now)
-    } else if (repeat === true && timer.preset !== COUNTDOWN) {
+    } else if (repeat === true && timer.preset !== COUNTDOWN && timer.preset !== OPEN) {
       events.push(event(done, endedAt, timer, true, null))
       timer.phase = "work"
       timer.endsAt = now + timer.workSec * 1000
@@ -568,6 +593,10 @@ if (typeof module !== "undefined") {
     COUNTDOWN: COUNTDOWN,
     COUNTDOWNS: COUNTDOWNS,
     countdownSpec: countdownSpec,
+    OPEN: OPEN,
+    openSpec: openSpec,
+    openEnded: openEnded,
+    elapsed: elapsed,
     SOUNDS: SOUNDS,
     soundId: soundId,
     MAX_CUSTOM: MAX_CUSTOM,

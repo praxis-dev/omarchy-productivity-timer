@@ -25,7 +25,7 @@
   "field.work": "Act, min",
   "field.rest": "Rest, min",
   "days.today": "Today",
-  "days.about": "Productive time is the act plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval. Click a day to see its intervals; a dimmed one was cut short.",
+  "days.about": "Productive time is the act plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval. A timer you run till you stop it counts as one interval when you stop it. Click a day to see its intervals; a dimmed one was cut short.",
   "days.unlisted": "Counted before this list was kept",
   "intervals": {
     "one": "%1 interval",
@@ -54,6 +54,7 @@
   "action.record": "Add to the day",
   "manual.note": "Counts as one interval on: %1. To add to another day, open it in the list below.",
   "days.manual": "by hand",
+  "preset.open": "Till I stop",
   "preset.countdown": "Countdown",
   "section.countdown": "Countdown timers",
   "countdown.named": "Countdown %1 min",

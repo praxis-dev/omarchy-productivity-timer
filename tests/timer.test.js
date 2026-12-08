@@ -618,3 +618,57 @@ test("a click while an interval runs adds to the session and keeps it running", 
   assert.deepStrictEqual(s.timer, running.timer)
   assert.strictEqual(T.queueCount(s, pomodoro), 1)
 })
+
+// ---- the open timer: runs until it is stopped
+
+test("an open timer stopped counts one interval of the time spent", () => {
+  let s = T.start(T.emptyStore(), T.openSpec(), NOON)
+  assert.strictEqual(s.timer.preset, T.OPEN)
+  assert.strictEqual(T.elapsed(s.timer, NOON + 37 * MIN), 37 * 60)
+  s = T.stop(s, NOON + 37 * MIN)
+  assert.strictEqual(s.timer, null)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 1, work: 2220, rest: 0 })
+  assert.deepStrictEqual(s.log[DAY],
+    [{ at: NOON, end: NOON + 37 * MIN, preset: "open", name: "", work: 2220, rest: 0, done: true }])
+})
+
+test("an open timer stopped within half a minute counts nothing", () => {
+  const s = T.stop(T.start(T.emptyStore(), T.openSpec(), NOON), NOON + 20000)
+  assert.deepStrictEqual(s.days, {})
+})
+
+test("paused time is not in an open timer", () => {
+  let s = T.start(T.emptyStore(), T.openSpec(), NOON)
+  s = T.pause(s, NOON + 10 * MIN)
+  assert.strictEqual(T.elapsed(s.timer, NOON + 40 * MIN), 600)
+  s = T.resume(s, NOON + 40 * MIN)
+  s = T.stop(s, NOON + 45 * MIN)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 1, work: 900, rest: 0 })
+})
+
+test("an open timer ends by itself at the longest length, once, and is not repeated", () => {
+  const s = T.start(T.emptyStore(), T.openSpec(), NOON)
+  const r = run(s, NOON + T.MAX_WORK * MIN, true)
+  assert.strictEqual(r.store.timer, null)
+  assert.deepStrictEqual(r.store.days[DAY], { intervals: 1, work: T.MAX_WORK * 60, rest: 0 })
+})
+
+test("skipping an open timer counts it and starts the next of the session", () => {
+  let s = T.start(T.emptyStore(), T.openSpec(), NOON)
+  s = T.activate(s, pomodoro, NOON + MIN)
+  assert.strictEqual(T.openEnded(s), true)
+  s = T.skip(s, NOON + 12 * MIN)
+  assert.strictEqual(s.timer.preset, "pomodoro")
+  assert.strictEqual(T.openEnded(s), false)
+  assert.deepStrictEqual(s.days[DAY], { intervals: 1, work: 720, rest: 0 })
+})
+
+test("a running open timer survives the file, whatever length it is given", () => {
+  const s = T.start(T.emptyStore(), T.openSpec(), NOON)
+  assert.deepStrictEqual(T.parseStore(T.serialise(s)), s)
+  assert.deepStrictEqual(T.parseSpec({ preset: "open", work: 5, rest: 9 }), T.openSpec())
+  for (const lang of ["en", "ru"]) {
+    const strings = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "i18n", lang + ".json"), "utf8"))
+    assert.ok(strings["preset.open"], lang)
+  }
+})
