@@ -95,6 +95,10 @@ Panel {
     for (var i = 0; i < days.length; i++) if (days[i].key === openDay) return openDay
     return days[0].key
   }
+  // A day left open must not stay the target of typed-in time once the date
+  // changes: a new day shuts it, so that time goes to the new today.
+  readonly property string todayKey: days[0].key
+  onTodayKeyChanged: openDay = ""
   // Whether the pointer is on the icon that explains the counting.
   property bool aboutShown: false
 
