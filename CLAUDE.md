@@ -30,7 +30,8 @@ preview image.
   writes both. Days from before the log have totals only (`unlisted`).
 - The days are in a window of one height (the seven rows) that scrolls. A
   click on a day lists its intervals under it, one day at a time; opening a
-  day must not change the height of the panel.
+  day must not change the height of the panel. A day with no time opens
+  as well, so time can be typed in for it.
 - Time typed in goes through `Model.addManual`: one interval on the open day
   or today, its log line marked `manual` (the field is absent on every other
   line). It refuses a day past 24 hours, because `parseStore` drops a day

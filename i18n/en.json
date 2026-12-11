@@ -27,6 +27,7 @@
   "days.today": "Today",
   "days.about": "Productive time is the act plus the rest of every interval. One you cut short counts for the minutes you spent, and not as an interval. A timer you run till you stop it counts as one interval when you stop it. Click a day to see its intervals; a dimmed one was cut short.",
   "days.unlisted": "Counted before this list was kept",
+  "days.none": "No time recorded",
   "intervals": {
     "one": "%1 interval",
     "other": "%1 intervals"

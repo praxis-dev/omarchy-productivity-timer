@@ -94,6 +94,7 @@ instead, so it never cuts the running interval short.
   never counted.
 - The panel shows today and the six days before. Click a day to list its
   intervals under it: when each ran, and the act and rest counted for it.
+  A day with no time opens too, so time can be typed in for it.
   The list of days keeps its height and scrolls. One you cut short is
   dimmed. The **i** in the panel's header shows these rules while the pointer
   is on it. Every day is kept, with no

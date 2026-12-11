@@ -1526,7 +1526,7 @@ Panel {
                   readonly property bool today: index === 0
                   readonly property bool empty: modelData.intervals === 0
                   readonly property bool hasTime: modelData.total > 0
-                  readonly property bool expanded: hasTime && widget.openDay === modelData.key
+                  readonly property bool expanded: widget.openDay === modelData.key
                   // The height the list of intervals takes when open,
                   // with the gap above it.
                   readonly property real detailTarget: expanded ? dayDetail.implicitHeight + Style.space(4) : 0
@@ -1544,7 +1544,7 @@ Panel {
                       anchors.fill: parent
                       anchors.topMargin: -Style.space(2)
                       anchors.bottomMargin: -Style.space(2)
-                      visible: dayMouse.containsMouse && dayRow.hasTime
+                      visible: dayMouse.containsMouse
                       color: widget.foreground
                       opacity: 0.08
                     }
@@ -1552,7 +1552,6 @@ Panel {
                     MouseArea {
                       id: dayMouse
                       anchors.fill: parent
-                      enabled: dayRow.hasTime
                       hoverEnabled: true
                       cursorShape: Qt.PointingHandCursor
                       onClicked: widget.openDay = dayRow.expanded ? "" : dayRow.modelData.key
@@ -1572,7 +1571,6 @@ Panel {
 
                     Text {
                       textFormat: Text.PlainText
-                      visible: dayRow.hasTime
                       anchors.left: dayName.right
                       anchors.leftMargin: Style.space(6)
                       anchors.verticalCenter: parent.verticalCenter
@@ -1689,6 +1687,17 @@ Panel {
                             font.pixelSize: Style.font.bodySmall
                           }
                         }
+                      }
+
+                      // A day with no time still opens, so time can be typed in for it.
+                      Text {
+                        textFormat: Text.PlainText
+                        visible: !dayRow.hasTime
+                        x: Style.space(12)
+                        text: strings.t("days.none")
+                        color: widget.dim
+                        font.family: widget.fontFamily
+                        font.pixelSize: Style.font.bodySmall
                       }
 
                       Item {
