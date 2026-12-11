@@ -649,21 +649,26 @@ Panel {
 
     function focusName() { nameField.forceActiveFocus() }
     function clearName() { nameField.text = "" }
-    function submit() { if (complete) submitted(nameField.text, workField.field.value, restField.field.value) }
+    // The typed text becomes the value first: a number field takes it by
+    // itself only on losing the focus, and a click on the button leaves the
+    // focus where it is.
+    function takeTyped(spin) {
+      var typed = spin.valueFromText(spin.contentItem.text, spin.locale)
+      spin.value = Math.max(spin.from, Math.min(spin.to, isNaN(typed) ? spin.from : typed))
+    }
+    function submit() {
+      takeTyped(workField.field)
+      takeTyped(restField.field)
+      if (complete) submitted(nameField.text, workField.field.value, restField.field.value)
+    }
     // A number field that takes the focus selects its number, so typing
     // replaces it. Later, because the click that gave the focus places the
     // cursor after this and would drop the selection.
     function selectNumber(spin) {
       Qt.callLater(function() { if (spin.contentItem.activeFocus) spin.contentItem.selectAll() })
     }
-    // Enter in a number field adds, as it does in the name field. The typed
-    // text becomes the value first: the field itself takes it only on losing
-    // the focus.
-    function acceptNumber(spin) {
-      var typed = spin.valueFromText(spin.contentItem.text, spin.locale)
-      spin.value = Math.max(spin.from, Math.min(spin.to, isNaN(typed) ? spin.from : typed))
-      submit()
-    }
+    // Enter in a number field adds, as it does in the name field.
+    function acceptNumber(spin) { submit() }
 
     Connections {
       target: workField.field.contentItem
