@@ -102,7 +102,8 @@ instead, so it never cuts the running interval short.
   leaves your machine.
 - Time you spent without the timer can be typed in: click **Add time by
   hand**, give the minutes of act and rest, and a name if you like. It counts
-  as one interval, on today or on the day you have open in the list, and its
+  as one interval on the day shown in the form: today, until you step to
+  another with its arrows or open one in the list. Its
   line says "by hand" where the others have their times. A day takes no more
   than 24 hours. A typed-in line cannot be removed in the panel.
 - If the machine sleeps during act, the timer is paused at the moment it

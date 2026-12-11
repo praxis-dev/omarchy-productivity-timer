@@ -328,6 +328,15 @@ function addManual(store, key, name, work, rest, now) {
   return next
 }
 
+// The day `delta` days from the day `key`, never past today.
+function shiftDay(key, delta, now) {
+  var today = dayKey(now)
+  if (!validDayKey(String(key))) return today
+  var p = String(key).split("-")
+  var moved = dayKey(new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + delta, 12).getTime())
+  return moved > today ? today : moved
+}
+
 // ---- the timer
 
 function timerFor(spec, now) {
@@ -628,6 +637,7 @@ if (typeof module !== "undefined") {
     resume: resume,
     stop: stop,
     addManual: addManual,
+    shiftDay: shiftDay,
     advance: advance,
     pauseAfterSleep: pauseAfterSleep,
     recentDays: recentDays,

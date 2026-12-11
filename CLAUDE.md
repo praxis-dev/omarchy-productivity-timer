@@ -32,8 +32,9 @@ preview image.
   click on a day lists its intervals under it, one day at a time; opening a
   day must not change the height of the panel. A day with no time opens
   as well, so time can be typed in for it.
-- Time typed in goes through `Model.addManual`: one interval on the open day
-  or today, its log line marked `manual` (the field is absent on every other
+- Time typed in goes through `Model.addManual`: one interval on the day
+  picked in the form (`pickedDay`: today, a day stepped to with
+  `Model.shiftDay`, or the day opened in the list), its log line marked `manual` (the field is absent on every other
   line). It refuses a day past 24 hours, because `parseStore` drops a day
   whose totals are out of range.
 - The two forms under the timers (own timer, time typed in) are shut until

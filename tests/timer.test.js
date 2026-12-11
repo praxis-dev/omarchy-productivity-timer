@@ -619,6 +619,15 @@ test("a click while an interval runs adds to the session and keeps it running", 
   assert.strictEqual(T.queueCount(s, pomodoro), 1)
 })
 
+test("the day for typed-in time steps back and forth, never past today", () => {
+  assert.strictEqual(T.shiftDay(DAY, 1, NOON), DAY)
+  const before = T.shiftDay(DAY, -1, NOON)
+  assert.strictEqual(before, T.dayKey(NOON - 24 * 60 * MIN))
+  assert.strictEqual(T.shiftDay(before, 1, NOON), DAY)
+  assert.strictEqual(T.shiftDay("2026-03-01", -1, NOON), "2026-02-28")
+  assert.strictEqual(T.shiftDay("nonsense", -1, NOON), DAY)
+})
+
 // ---- the open timer: runs until it is stopped
 
 test("an open timer stopped counts one interval of the time spent", () => {

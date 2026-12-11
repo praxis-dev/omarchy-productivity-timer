@@ -86,21 +86,31 @@ Panel {
 
   readonly property string iconOpen: "\u{f0140}"
   readonly property string iconClosed: "\u{f0142}"
+  readonly property string iconBack: "\u{f0141}"
 
   // The day whose intervals are listed under it, one at a time; "" for none.
   property string openDay: ""
   // The form that is open under the timers, one at a time: "own" for a timer
   // of the user's own, "manual" for time typed in; "" for none.
   property string openForm: ""
-  // The day typed-in time goes to: the one open in the list, else today.
-  readonly property string manualDay: {
-    for (var i = 0; i < days.length; i++) if (days[i].key === openDay) return openDay
-    return days[0].key
+  // The day typed-in time goes to, picked in its form: today until another
+  // is picked there or opened in the list ("" stands for today).
+  property string pickedDay: ""
+  readonly property string manualDay: pickedDay === "" ? todayKey : pickedDay
+  readonly property string manualDayText: {
+    if (manualDay === todayKey) return strings.t("days.today")
+    var p = manualDay.split("-")
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12).toLocaleDateString(formatLocale, "ddd d MMM")
   }
-  // A day left open must not stay the target of typed-in time once the date
-  // changes: a new day shuts it, so that time goes to the new today.
+  function stepManualDay(delta) {
+    var key = Model.shiftDay(manualDay, delta, nowMs)
+    pickedDay = key === todayKey ? "" : key
+  }
+  onOpenDayChanged: if (openDay !== "") pickedDay = openDay === todayKey ? "" : openDay
+  // A day left open or picked must not stay the target of typed-in time once
+  // the date changes: a new day shuts it, so that time goes to the new today.
   readonly property string todayKey: days[0].key
-  onTodayKeyChanged: openDay = ""
+  onTodayKeyChanged: { openDay = ""; pickedDay = "" }
   // Whether the pointer is on the icon that explains the counting.
   property bool aboutShown: false
 
@@ -1400,17 +1410,58 @@ Panel {
               }
             }
 
-            // Which day the time goes to, and how to pick another.
-            Text {
-              textFormat: Text.PlainText
+            // The day the time goes to: today, or one stepped to here.
+            Item {
               width: parent.width
-              text: strings.t("manual.note").arg(widget.dayLabel(
-                widget.days.find(function(d) { return d.key === widget.manualDay }),
-                widget.manualDay === widget.days[0].key))
-              color: widget.dim
-              font.family: widget.fontFamily
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.WordWrap
+              implicitHeight: dayPicker.implicitHeight
+              height: implicitHeight
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.left: parent.left
+                anchors.right: dayPicker.left
+                anchors.rightMargin: Style.space(8)
+                anchors.verticalCenter: parent.verticalCenter
+                text: strings.t("manual.day")
+                color: widget.dim
+                font.family: widget.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                elide: Text.ElideRight
+              }
+
+              Row {
+                id: dayPicker
+                anchors.right: parent.right
+                spacing: Style.space(2)
+
+                PanelActionButton {
+                  iconText: widget.iconBack
+                  tooltipText: strings.t("manual.earlier")
+                  foreground: widget.foreground
+                  fontFamily: widget.fontFamily
+                  onClicked: widget.stepManualDay(-1)
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Style.space(110)
+                  horizontalAlignment: Text.AlignHCenter
+                  text: widget.manualDayText
+                  color: widget.foreground
+                  font.family: widget.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+
+                PanelActionButton {
+                  enabled: widget.manualDay !== widget.todayKey
+                  iconText: widget.iconClosed
+                  tooltipText: strings.t("manual.later")
+                  foreground: widget.foreground
+                  fontFamily: widget.fontFamily
+                  onClicked: widget.stepManualDay(1)
+                }
+              }
             }
           }
         }
